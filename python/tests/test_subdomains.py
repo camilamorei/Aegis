@@ -114,6 +114,20 @@ class TestSubdomainEnumeration(unittest.TestCase):
         with self.assertRaises(ValueError):
             enumerate_subdomains("example.com", timeout=0)
 
+    def test_zero_workers(self):
+        with self.assertRaises(ValueError):
+            enumerate_subdomains(
+                "example.com",
+                max_workers=0
+            )
+
+    def test_negative_workers(self):
+        with self.assertRaises(ValueError):
+            enumerate_subdomains(
+                "example.com",
+                max_workers=-1
+            )
+
     @patch("aegis.dns.subdomain_enum.dns.resolver.Resolver")
     def test_default_wordlist(self, resolver_mock):
         resolver = resolver_mock.return_value
