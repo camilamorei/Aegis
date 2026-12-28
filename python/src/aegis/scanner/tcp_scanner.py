@@ -16,7 +16,6 @@ COMMON_SERVICES = {
     143: "IMAP",
     443: "HTTPS",
     3306: "MySQL",
-    5432: "PostgreSQL",
     6379: "Redis",
     8000: "HTTP",
     8080: "HTTP",
@@ -28,6 +27,7 @@ HTTP_PORTS = {80, 8000, 8080, 8081}
 HTTPS_PORTS = {443, 8443}
 REDIS_PORTS = {6379}
 MYSQL_PORTS = {3306}
+POSTGRESQL_PORTS = {5432}
 
 
 def parse_mysql_handshake(data: bytes) -> str:
@@ -60,15 +60,91 @@ def parse_mysql_handshake(data: bytes) -> str:
     return f"MySQL {version}"
 
 
+def build_postgresql_startup_message() -> bytes:
+    parameters = (
+        b"user\x00aegis\x00"
+        b"database\x00postgres\x00"
+        b"application_name\x00aegis\x00"
+        b"client_encoding\x00UTF8\x00"
+        b"\x00"
+    )
+
+    protocol_version = (3).to_bytes(2, "big") + b"\x00\x00"
+    payload = protocol_version + parameters
+
+    length = len(payload) + 4
+
+    return length.to_bytes(4, "big") + payload
+
+
+def parse_postgresql_response(data: bytes) -> str:
+    offset = 0
+    recognized = False
+    version = None
+
+    valid_messages = {
+        b"R", b"E", b"S", b"K", b"Z",
+        b"N", b"A", b"1", b"2", b"3",
+        b"C", b"T", b"D", b"I",
+    }
+
+    while offset < len(data):
+        if len(data) - offset < 5:
+            break
+
+        message_type = data[offset:offset + 1]
+        message_length = int.from_bytes(
+            data[offset + 1:offset + 5],
+            "big"
+        )
+
+        if message_length < 4:
+            return "No banner available"
+
+        end = offset + 1 + message_length
+
+        if end > len(data):
+            break
+
+        if message_type not in valid_messages:
+            return "No banner available"
+
+        payload = data[offset + 5:end]
+        recognized = True
+
+        if message_type == b"S":
+            fields = payload.split(b"\x00")
+
+            if len(fields) >= 3 and fields[0] == b"server_version":
+                version = fields[1].decode(
+                    "utf-8",
+                    errors="replace"
+                )
+
+        offset = end
+
+    if version:
+        return f"PostgreSQL {version}"
+
+    if recognized:
+        return "PostgreSQL"
+
+    return "No banner available"
+
+
 def grab_banner(
     target: str,
     port: int,
     timeout: float = 2.0,
-    use_tls: bool | None = None
+    use_tls: bool | None = None,
+    use_postgresql: bool | None = None
 ) -> str:
 
     if use_tls is None:
         use_tls = port in HTTPS_PORTS
+
+    if use_postgresql is None:
+        use_postgresql = port in POSTGRESQL_PORTS
 
     try:
         with socket.create_connection(
@@ -117,6 +193,19 @@ def grab_banner(
                         errors="replace"
                     ).strip()
 
+            # PostgreSQL: envia StartupMessage.
+            if use_postgresql:
+                sock.sendall(
+                    build_postgresql_startup_message()
+                )
+
+                response = sock.recv(4096)
+
+                if not response:
+                    return "No banner available"
+
+                return parse_postgresql_response(response)
+
             # Redis: envia PING usando RESP.
             if port in REDIS_PORTS:
                 sock.sendall(
@@ -148,8 +237,6 @@ def grab_banner(
                     banner = sock.recv(4096)
 
                     if banner:
-                        # Tenta reconhecer um handshake MySQL
-                        # mesmo quando o serviço usa uma porta aleatória.
                         mysql_banner = parse_mysql_handshake(banner)
 
                         if mysql_banner != "No banner available":
@@ -216,6 +303,9 @@ def identify_service(port: int, banner: str) -> str:
     if response.startswith("MYSQL "):
         return "MySQL"
 
+    if response.startswith("POSTGRESQL"):
+        return "PostgreSQL"
+
     if port in HTTPS_PORTS:
         return "HTTPS"
 
@@ -245,6 +335,9 @@ def extract_version(service: str, banner: str) -> str:
 
     if service == "MySQL" and banner.startswith("MySQL "):
         return banner[6:].strip() or "Unknown"
+
+    if service == "PostgreSQL" and banner.startswith("PostgreSQL "):
+        return banner[len("PostgreSQL "):].strip() or "Unknown"
 
     return "Unknown"
 
