@@ -74,7 +74,7 @@ A low-level implementation is planned as a future development phase.
 ### Installation
 
 ```bash
-git clone <REPOSITORY_URL>
+git clone <https://github.com/camilamorei/aegis>
 cd aegis/python
 
 python -m venv .venv
