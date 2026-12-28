@@ -4,7 +4,7 @@ import threading
 import unittest
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
     grab_banner,
@@ -14,13 +14,9 @@ from aegis.scanner.tcp_scanner import (
 
 
 class HTTPSHandler(BaseHTTPRequestHandler):
-
     def do_HEAD(self):
         self.send_response(200)
-        self.send_header(
-            "Server",
-            "AegisTestHTTPS/1.0"
-        )
+        self.send_header("Server", "AegisTestHTTPS/1.0")
         self.end_headers()
 
     def log_message(self, format, *args):
@@ -28,7 +24,6 @@ class HTTPSHandler(BaseHTTPRequestHandler):
 
 
 class TestHTTPSScanner(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.server = HTTPServer(
@@ -36,10 +31,7 @@ class TestHTTPSScanner(unittest.TestCase):
             HTTPSHandler
         )
 
-        context = ssl.SSLContext(
-            ssl.PROTOCOL_TLS_SERVER
-        )
-
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(
             certfile="tests/certs/cert.pem",
             keyfile="tests/certs/key.pem"
@@ -56,7 +48,6 @@ class TestHTTPSScanner(unittest.TestCase):
             target=cls.server.serve_forever,
             daemon=True
         )
-
         cls.thread.start()
 
     @classmethod
@@ -67,10 +58,7 @@ class TestHTTPSScanner(unittest.TestCase):
 
     def test_https_service_detection(self):
         self.assertEqual(
-            identify_service(
-                443,
-                "HTTP/1.0 200 OK"
-            ),
+            identify_service(443, "HTTP/1.0 200 OK"),
             "HTTPS"
         )
 
@@ -99,14 +87,57 @@ class TestHTTPSScanner(unittest.TestCase):
                 use_tls=True
             )
 
-        self.assertIn(
-            "HTTP/1.0 200",
-            banner
+        self.assertIn("HTTP/1.0 200", banner)
+        self.assertIn("AegisTestHTTPS/1.0", banner)
+
+    def test_https_untrusted_certificate(self):
+        banner = grab_banner(
+            "127.0.0.1",
+            self.port,
+            timeout=3.0,
+            use_tls=True
         )
 
-        self.assertIn(
-            "AegisTestHTTPS/1.0",
-            banner
+        self.assertEqual(
+            banner,
+            "No banner available"
+        )
+
+    @patch("aegis.scanner.tcp_scanner.socket.create_connection")
+    @patch("aegis.scanner.tcp_scanner.ssl.create_default_context")
+    def test_https_handshake_failure(
+        self,
+        mock_context,
+        mock_connection
+    ):
+        mock_socket = MagicMock()
+
+        mock_connection.return_value.__enter__.return_value = (
+            mock_socket
+        )
+
+        context = MagicMock()
+        context.wrap_socket.side_effect = ssl.SSLError(
+            "TLS handshake failed"
+        )
+
+        mock_context.return_value = context
+
+        banner = grab_banner(
+            "127.0.0.1",
+            443,
+            timeout=3.0,
+            use_tls=True
+        )
+
+        self.assertEqual(
+            banner,
+            "No banner available"
+        )
+
+        context.wrap_socket.assert_called_once_with(
+            mock_socket,
+            server_hostname="127.0.0.1"
         )
 
 

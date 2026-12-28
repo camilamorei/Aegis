@@ -96,6 +96,22 @@ class TestPortScannerValidation(unittest.TestCase):
         with self.assertRaises(ValueError):
             scan_ports("invalid-ip", 1, 100)
 
+    def test_zero_workers(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 1, 100, workers=0)
+
+    def test_too_many_workers(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 1, 100, workers=201)
+
+    def test_zero_timeout(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 1, 100, timeout=0)
+
+    def test_negative_timeout(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 1, 100, timeout=-1)
+
 
 class TestTCPScannerIntegration(unittest.TestCase):
 
