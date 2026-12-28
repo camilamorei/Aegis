@@ -1,14 +1,193 @@
-
+import argparse
 import json
 import tempfile
 import unittest
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from aegis.main import main
+from aegis.main import main, positive_integer
+
+
+class TestPositiveInteger(unittest.TestCase):
+
+    def test_accepts_positive_integer(self):
+        self.assertEqual(positive_integer("5"), 5)
+
+    def test_accepts_one(self):
+        self.assertEqual(positive_integer("1"), 1)
+
+    def test_rejects_zero(self):
+        with self.assertRaisesRegex(
+            argparse.ArgumentTypeError,
+            "Workers must be greater than zero."
+        ):
+            positive_integer("0")
+
+    def test_rejects_negative_integer(self):
+        with self.assertRaisesRegex(
+            argparse.ArgumentTypeError,
+            "Workers must be greater than zero."
+        ):
+            positive_integer("-5")
+
+    def test_rejects_non_integer(self):
+        with self.assertRaisesRegex(
+            argparse.ArgumentTypeError,
+            "Workers must be an integer."
+        ):
+            positive_integer("abc")
+
+
+class TestCLIErrorHandling(unittest.TestCase):
+
+    def test_scan_rejects_invalid_ports(self):
+        arguments = [
+            "aegis",
+            "scan",
+            "--target",
+            "127.0.0.1",
+            "--ports",
+            "abc",
+        ]
+
+        stderr = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("invalid literal", stderr.getvalue())
+
+    @patch(
+        "aegis.main.scan_ports",
+        side_effect=ValueError("Scan test error"),
+    )
+    def test_scan_handles_value_error(self, mock_scan):
+        arguments = [
+            "aegis",
+            "scan",
+            "--target",
+            "127.0.0.1",
+            "--ports",
+            "1-100",
+        ]
+
+        stderr = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Scan test error", stderr.getvalue())
+        mock_scan.assert_called_once_with("127.0.0.1", 1, 100)
+
+    @patch(
+        "aegis.main.discover_hosts",
+        side_effect=ValueError("Discover test error"),
+    )
+    def test_discover_handles_value_error(self, mock_discover):
+        arguments = [
+            "aegis",
+            "discover",
+            "--target",
+            "192.0.2.0/24",
+        ]
+
+        stderr = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Discover test error", stderr.getvalue())
+        mock_discover.assert_called_once_with("192.0.2.0/24")
+
+    @patch(
+        "aegis.main.enumerate_dns",
+        side_effect=ValueError("DNS test error"),
+    )
+    def test_dns_handles_value_error(self, mock_dns):
+        arguments = [
+            "aegis",
+            "dns",
+            "--domain",
+            "example.com",
+        ]
+
+        stderr = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("DNS test error", stderr.getvalue())
+        mock_dns.assert_called_once_with("example.com")
+
+    @patch(
+        "aegis.main.enumerate_subdomains",
+        side_effect=ValueError("Subdomains test error"),
+    )
+    def test_subdomains_handles_value_error(self, mock_enumerate):
+        arguments = [
+            "aegis",
+            "subdomains",
+            "--domain",
+            "example.com",
+        ]
+
+        stderr = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Subdomains test error", stderr.getvalue())
+        mock_enumerate.assert_called_once()
+
+
+class TestReportCLI(unittest.TestCase):
+
+    def test_report_command_is_selected(self):
+        arguments = [
+            "aegis",
+            "report",
+            "--input",
+            "scan.json",
+        ]
+
+        stdout = StringIO()
+
+        with patch("sys.argv", arguments):
+            with redirect_stdout(stdout):
+                main()
+
+        self.assertIn(
+            "[AEGIS] Command selected: report",
+            stdout.getvalue(),
+        )
+
+    def test_no_command_displays_help(self):
+        stdout = StringIO()
+
+        with patch("sys.argv", ["aegis"]):
+            with redirect_stdout(stdout):
+                main()
+
+        self.assertIn("usage:", stdout.getvalue())
+        self.assertIn("Available commands", stdout.getvalue())
 
 
 class TestSubdomainCLI(unittest.TestCase):
@@ -379,4 +558,3 @@ class TestDNSCLI(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
