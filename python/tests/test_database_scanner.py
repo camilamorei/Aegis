@@ -3,6 +3,8 @@ import socket
 import threading
 import unittest
 
+from unittest.mock import patch
+
 from aegis.scanner.tcp_scanner import (
     grab_banner,
     identify_service,
@@ -200,6 +202,30 @@ class TestRedisScanner(unittest.TestCase):
         finally:
             server.close()
 
+    def test_redis_empty_response(self):
+        server = MockTCPServer(
+            lambda conn: None
+        )
+
+        try:
+            with patch(
+                "aegis.scanner.tcp_scanner.REDIS_PORTS",
+                {server.port}
+            ):
+                banner = grab_banner(
+                    "127.0.0.1",
+                    server.port,
+                    timeout=2
+                )
+
+            self.assertEqual(
+                banner,
+                "No banner available"
+            )
+
+        finally:
+            server.close()
+
 
 class TestMySQLScanner(unittest.TestCase):
 
@@ -250,6 +276,30 @@ class TestMySQLScanner(unittest.TestCase):
             self.assertEqual(
                 banner,
                 "MySQL 8.0.36"
+            )
+
+        finally:
+            server.close()
+
+    def test_mysql_empty_response(self):
+        server = MockTCPServer(
+            lambda conn: None
+        )
+
+        try:
+            with patch(
+                "aegis.scanner.tcp_scanner.MYSQL_PORTS",
+                {server.port}
+            ):
+                banner = grab_banner(
+                    "127.0.0.1",
+                    server.port,
+                    timeout=2
+                )
+
+            self.assertEqual(
+                banner,
+                "No banner available"
             )
 
         finally:
@@ -329,6 +379,27 @@ class TestPostgreSQLScanner(unittest.TestCase):
             self.assertEqual(
                 banner,
                 "PostgreSQL 16.2"
+            )
+
+        finally:
+            server.close()
+
+    def test_postgresql_empty_response(self):
+        server = MockTCPServer(
+            lambda conn: None
+        )
+
+        try:
+            banner = grab_banner(
+                "127.0.0.1",
+                server.port,
+                timeout=2,
+                use_postgresql=True
+            )
+
+            self.assertEqual(
+                banner,
+                "No banner available"
             )
 
         finally:
