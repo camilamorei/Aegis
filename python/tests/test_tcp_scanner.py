@@ -253,6 +253,63 @@ class TestGrabBanner(unittest.TestCase):
             server.close()
             thread.join(timeout=2)
 
+    def test_timeout_falls_back_to_http_probe(self):
+        server = socket.socket(
+            socket.AF_INET,
+            socket.SOCK_STREAM
+        )
+
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        port = server.getsockname()[1]
+
+        received_request = []
+
+        def handle_connection():
+            connection, _ = server.accept()
+
+            with connection:
+                connection.settimeout(2)
+
+                request = connection.recv(4096)
+                received_request.append(request)
+
+                connection.sendall(
+                    b"HTTP/1.0 200 OK\r\n"
+                    b"Server: AegisFallbackTest/1.0\r\n"
+                    b"Content-Length: 0\r\n"
+                    b"\r\n"
+                )
+
+        thread = threading.Thread(
+            target=handle_connection,
+            daemon=True
+        )
+        thread.start()
+
+        try:
+            banner = grab_banner(
+                "127.0.0.1",
+                port,
+                timeout=0.2
+            )
+
+            self.assertIn("HTTP/1.0 200 OK", banner)
+            self.assertIn(
+                "Server: AegisFallbackTest/1.0",
+                banner
+            )
+
+            self.assertEqual(len(received_request), 1)
+            self.assertIn(
+                b"HEAD / HTTP/1.0",
+                received_request[0]
+            )
+
+        finally:
+            server.close()
+            thread.join(timeout=2)
+
 
 class TestTCPScannerIntegration(unittest.TestCase):
 
