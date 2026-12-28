@@ -3,10 +3,12 @@ import threading
 import unittest
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 from aegis.scanner.tcp_scanner import (
     identify_service,
     extract_version,
+    check_port,
     scan_ports,
 )
 
@@ -111,6 +113,52 @@ class TestPortScannerValidation(unittest.TestCase):
     def test_negative_timeout(self):
         with self.assertRaises(ValueError):
             scan_ports("127.0.0.1", 1, 100, timeout=-1)
+
+
+class TestCheckPort(unittest.TestCase):
+
+    @patch("aegis.scanner.tcp_scanner.socket.socket")
+    def test_open_port(self, mock_socket_factory):
+        mock_socket = (
+            mock_socket_factory.return_value.__enter__.return_value
+        )
+
+        mock_socket.connect_ex.return_value = 0
+
+        result = check_port("127.0.0.1", 8080)
+
+        self.assertTrue(result)
+
+        mock_socket.settimeout.assert_called_once_with(1.0)
+        mock_socket.connect_ex.assert_called_once_with(
+            ("127.0.0.1", 8080)
+        )
+
+    @patch("aegis.scanner.tcp_scanner.socket.socket")
+    def test_closed_port(self, mock_socket_factory):
+        mock_socket = (
+            mock_socket_factory.return_value.__enter__.return_value
+        )
+
+        mock_socket.connect_ex.return_value = 111
+
+        result = check_port("127.0.0.1", 8080)
+
+        self.assertFalse(result)
+
+    @patch("aegis.scanner.tcp_scanner.socket.socket")
+    def test_socket_error(self, mock_socket_factory):
+        mock_socket = (
+            mock_socket_factory.return_value.__enter__.return_value
+        )
+
+        mock_socket.connect_ex.side_effect = OSError(
+            "Connection failed"
+        )
+
+        result = check_port("127.0.0.1", 8080)
+
+        self.assertFalse(result)
 
 
 class TestTCPScannerIntegration(unittest.TestCase):
