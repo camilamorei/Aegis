@@ -1,0 +1,152 @@
+
+import threading
+import unittest
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from aegis.scanner.tcp_scanner import (
+    identify_service,
+    extract_version,
+    scan_ports,
+)
+
+
+class TestHTTPHandler(BaseHTTPRequestHandler):
+
+    server_version = "AegisTestHTTP/1.0"
+    sys_version = ""
+
+    def do_HEAD(self):
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, format, *args):
+        pass
+
+
+class TestServiceIdentification(unittest.TestCase):
+
+    def test_identify_http(self):
+        banner = "HTTP/1.0 200 OK"
+
+        self.assertEqual(
+            identify_service(8081, banner),
+            "HTTP"
+        )
+
+    def test_identify_ssh(self):
+        banner = "SSH-2.0-OpenSSH_9.9"
+
+        self.assertEqual(
+            identify_service(22, banner),
+            "SSH"
+        )
+
+    def test_identify_unknown(self):
+        self.assertEqual(
+            identify_service(9999, "No banner available"),
+            "UNKNOWN"
+        )
+
+
+class TestVersionExtraction(unittest.TestCase):
+
+    def test_extract_http_version(self):
+        banner = (
+            "HTTP/1.0 200 OK\r\n"
+            "Server: SimpleHTTP/0.6 Python/3.14.10\r\n"
+            "Content-Type: text/html\r\n"
+        )
+
+        self.assertEqual(
+            extract_version("HTTP", banner),
+            "SimpleHTTP/0.6 Python/3.14.10"
+        )
+
+    def test_extract_ssh_version(self):
+        banner = "SSH-2.0-OpenSSH_9.9"
+
+        self.assertEqual(
+            extract_version("SSH", banner),
+            "SSH-2.0-OpenSSH_9.9"
+        )
+
+    def test_unknown_version(self):
+        self.assertEqual(
+            extract_version("UNKNOWN", "No banner available"),
+            "Unknown"
+        )
+
+
+class TestPortScannerValidation(unittest.TestCase):
+
+    def test_invalid_start_port(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 0, 100)
+
+    def test_invalid_end_port(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 1, 65536)
+
+    def test_invalid_port_range(self):
+        with self.assertRaises(ValueError):
+            scan_ports("127.0.0.1", 100, 1)
+
+    def test_invalid_target(self):
+        with self.assertRaises(ValueError):
+            scan_ports("invalid-ip", 1, 100)
+
+
+class TestTCPScannerIntegration(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            TestHTTPHandler
+        )
+
+        cls.port = cls.server.server_address[1]
+
+        cls.thread = threading.Thread(
+            target=cls.server.serve_forever,
+            daemon=True
+        )
+
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+
+    def test_scan_http_server(self):
+        results = scan_ports(
+            "127.0.0.1",
+            self.port,
+            self.port
+        )
+
+        self.assertEqual(len(results), 1)
+
+        result = results[0]
+
+        self.assertEqual(result["port"], self.port)
+        self.assertEqual(result["state"], "OPEN")
+        self.assertEqual(result["service"], "HTTP")
+
+        self.assertEqual(
+            result["version"],
+            "AegisTestHTTP/1.0"
+        )
+
+        self.assertIn(
+            "HTTP/1.0 200 OK",
+            result["banner"]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
+
