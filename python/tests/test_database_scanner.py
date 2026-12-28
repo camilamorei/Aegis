@@ -263,6 +263,47 @@ class TestMySQLScanner(unittest.TestCase):
             "No banner available"
         )
 
+    def test_mysql_wrong_protocol_version(self):
+        payload = b"\x09" + b"8.0.36\x00"
+        header = len(payload).to_bytes(3, "little") + b"\x00"
+
+        self.assertEqual(
+            parse_mysql_handshake(header + payload),
+            "No banner available"
+        )
+
+    def test_mysql_version_without_terminator(self):
+        payload = b"\x0a" + b"8.0.36"
+        header = len(payload).to_bytes(3, "little") + b"\x00"
+
+        self.assertEqual(
+            parse_mysql_handshake(header + payload),
+            "No banner available"
+        )
+
+    def test_mysql_empty_version(self):
+        payload = b"\x0a\x00"
+        header = len(payload).to_bytes(3, "little") + b"\x00"
+
+        self.assertEqual(
+            parse_mysql_handshake(header + payload),
+            "No banner available"
+        )
+
+    def test_mysql_truncated_handshake(self):
+        payload = b"\x0a8.0.36\x00"
+        declared_length = len(payload) + 10
+
+        header = (
+            declared_length.to_bytes(3, "little")
+            + b"\x00"
+        )
+
+        self.assertEqual(
+            parse_mysql_handshake(header + payload),
+            "No banner available"
+        )
+
     def test_mysql_banner_integration(self):
         server = MockTCPServer(mysql_handler)
 
@@ -341,6 +382,45 @@ class TestPostgreSQLScanner(unittest.TestCase):
     def test_invalid_postgresql_response(self):
         self.assertEqual(
             parse_postgresql_response(b"invalid"),
+            "No banner available"
+        )
+
+    def test_postgresql_invalid_message_length(self):
+        response = b"R" + (3).to_bytes(4, "big")
+
+        self.assertEqual(
+            parse_postgresql_response(response),
+            "No banner available"
+        )
+
+    def test_postgresql_unknown_message_type(self):
+        response = postgresql_message(
+            b"X",
+            b"test"
+        )
+
+        self.assertEqual(
+            parse_postgresql_response(response),
+            "No banner available"
+        )
+
+    def test_postgresql_incomplete_header(self):
+        response = b"R\x00\x00"
+
+        self.assertEqual(
+            parse_postgresql_response(response),
+            "No banner available"
+        )
+
+    def test_postgresql_truncated_message(self):
+        response = (
+            b"S"
+            + (20).to_bytes(4, "big")
+            + b"server_version\x00"
+        )
+
+        self.assertEqual(
+            parse_postgresql_response(response),
             "No banner available"
         )
 
