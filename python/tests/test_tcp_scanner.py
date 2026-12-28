@@ -310,6 +310,42 @@ class TestGrabBanner(unittest.TestCase):
             server.close()
             thread.join(timeout=2)
 
+    def test_empty_response_returns_no_banner(self):
+        server = socket.socket(
+            socket.AF_INET,
+            socket.SOCK_STREAM
+        )
+
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        port = server.getsockname()[1]
+
+        def close_connection():
+            connection, _ = server.accept()
+            connection.close()
+
+        thread = threading.Thread(
+            target=close_connection,
+            daemon=True
+        )
+        thread.start()
+
+        try:
+            banner = grab_banner(
+                "127.0.0.1",
+                port,
+                timeout=2
+            )
+
+            self.assertEqual(
+                banner,
+                "No banner available"
+            )
+
+        finally:
+            server.close()
+            thread.join(timeout=2)
+
 
 class TestTCPScannerIntegration(unittest.TestCase):
 
