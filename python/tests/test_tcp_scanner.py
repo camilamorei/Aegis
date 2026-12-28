@@ -161,6 +161,55 @@ class TestCheckPort(unittest.TestCase):
         self.assertFalse(result)
 
 
+class TestScanPortsResults(unittest.TestCase):
+
+    @patch("aegis.scanner.tcp_scanner.grab_banner")
+    @patch("aegis.scanner.tcp_scanner.check_port")
+    def test_results_are_sorted(
+        self,
+        mock_check_port,
+        mock_grab_banner
+    ):
+        mock_check_port.return_value = True
+        mock_grab_banner.return_value = "No banner available"
+
+        results = scan_ports(
+            "127.0.0.1",
+            8000,
+            8002,
+            workers=3
+        )
+
+        ports = [result["port"] for result in results]
+
+        self.assertEqual(
+            ports,
+            [8000, 8001, 8002]
+        )
+
+    @patch("aegis.scanner.tcp_scanner.grab_banner")
+    @patch("aegis.scanner.tcp_scanner.check_port")
+    def test_banner_is_limited_to_150_characters(
+        self,
+        mock_check_port,
+        mock_grab_banner
+    ):
+        mock_check_port.return_value = True
+        mock_grab_banner.return_value = "A" * 200
+
+        results = scan_ports(
+            "127.0.0.1",
+            8000,
+            8000
+        )
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(
+            len(results[0]["banner"]),
+            150
+        )
+
+
 class TestTCPScannerIntegration(unittest.TestCase):
 
     @classmethod
