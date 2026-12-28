@@ -1,4 +1,5 @@
 
+import socket
 import threading
 import unittest
 
@@ -10,6 +11,7 @@ from aegis.scanner.tcp_scanner import (
     extract_version,
     check_port,
     scan_ports,
+    grab_banner,
 )
 
 
@@ -208,6 +210,48 @@ class TestScanPortsResults(unittest.TestCase):
             len(results[0]["banner"]),
             150
         )
+
+
+class TestGrabBanner(unittest.TestCase):
+
+    def test_spontaneous_banner(self):
+        expected_banner = "SSH-2.0-TestServer_1.0"
+
+        server = socket.socket(
+            socket.AF_INET,
+            socket.SOCK_STREAM
+        )
+
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        port = server.getsockname()[1]
+
+        def send_banner():
+            connection, _ = server.accept()
+
+            with connection:
+                connection.sendall(
+                    expected_banner.encode()
+                )
+
+        thread = threading.Thread(
+            target=send_banner,
+            daemon=True
+        )
+        thread.start()
+
+        try:
+            banner = grab_banner(
+                "127.0.0.1",
+                port,
+                timeout=2
+            )
+
+            self.assertEqual(banner, expected_banner)
+
+        finally:
+            server.close()
+            thread.join(timeout=2)
 
 
 class TestTCPScannerIntegration(unittest.TestCase):
