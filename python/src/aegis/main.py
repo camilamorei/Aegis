@@ -151,17 +151,6 @@ def main():
 
     add_output_arguments(subdomains_parser)
 
-    report_parser = subparsers.add_parser(
-        "report",
-        help="Generate scan reports"
-    )
-
-    report_parser.add_argument(
-        "--input",
-        required=True,
-        help="Input scan file"
-    )
-
     args = parser.parse_args()
 
     if args.command == "discover":
@@ -335,9 +324,6 @@ def main():
 
         except ValueError as error:
             parser.error(str(error))
-
-    elif args.command:
-        print(f"[AEGIS] Command selected: {args.command}")
 
     else:
         parser.print_help()

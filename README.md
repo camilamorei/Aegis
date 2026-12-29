@@ -6,6 +6,9 @@
 
 Aegis discovers hosts, scans TCP ports, identifies services and enumerates DNS records and subdomains. It is an educational project to study how these techniques work under the hood.
 
+> [!WARNING]
+> Only scan systems and networks you own or have explicit permission to test.
+
 ## Features
 
 | Command | What it does |
@@ -95,4 +98,4 @@ python -m pytest
 
 ## License
 
-Released under the MIT License.
+Released under the [MIT License](LICENSE).

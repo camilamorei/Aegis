@@ -158,26 +158,7 @@ class TestCLIErrorHandling(unittest.TestCase):
         mock_enumerate.assert_called_once()
 
 
-class TestReportCLI(unittest.TestCase):
-
-    def test_report_command_is_selected(self):
-        arguments = [
-            "aegis",
-            "report",
-            "--input",
-            "scan.json",
-        ]
-
-        stdout = StringIO()
-
-        with patch("sys.argv", arguments):
-            with redirect_stdout(stdout):
-                main()
-
-        self.assertIn(
-            "[AEGIS] Command selected: report",
-            stdout.getvalue(),
-        )
+class TestGeneralCLI(unittest.TestCase):
 
     def test_no_command_displays_help(self):
         stdout = StringIO()
