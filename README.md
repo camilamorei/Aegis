@@ -24,7 +24,7 @@ Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, Redis, MySQL and Postg
 
 ## Getting Started
 
-Requirements: Linux, Python 3.10+ and the `ping` command.
+Requirements: Linux, Python 3.11+ and the `ping` command.
 
 ```bash
 git clone https://github.com/camilamorei/aegis.git
