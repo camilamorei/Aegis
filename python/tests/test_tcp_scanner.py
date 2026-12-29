@@ -134,6 +134,26 @@ class TestCheckPort(unittest.TestCase):
         self.assertFalse(check_port("127.0.0.1", 8080))
 
 
+class TestSelfConnect(unittest.TestCase):
+
+    def test_self_connect_is_reported_as_closed(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+
+        class SelfConnectingSocket(socket.socket):
+            def connect_ex(self, address):
+                # Force source port == destination port.
+                self.bind(address)
+                return super().connect_ex(address)
+
+        with patch(
+            "aegis.scanner.tcp_scanner.socket.socket",
+            SelfConnectingSocket,
+        ):
+            self.assertEqual(get_port_state("127.0.0.1", port), "CLOSED")
+
+
 class TestScanPortsResults(unittest.TestCase):
 
     @patch("aegis.scanner.tcp_scanner.grab_banner")

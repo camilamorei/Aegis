@@ -506,6 +506,22 @@ def classify_error(code: int | None) -> str:
     return "ERROR"
 
 
+def is_self_connection(sock: socket.socket) -> bool:
+    """
+    On loopback the kernel may pick the destination port as the source port,
+    so the socket connects to itself and nothing is actually listening.
+    """
+    try:
+        return sock.getsockname() == sock.getpeername()
+
+    except OSError as error:
+        # The peer already reset the connection: the port did accept it.
+        if error.errno == errno.ENOTCONN:
+            return False
+
+        raise
+
+
 def get_port_state(
     target: str,
     port: int,
@@ -520,7 +536,12 @@ def get_port_state(
 
             sock.settimeout(timeout)
 
-            return classify_error(sock.connect_ex((target, port)))
+            state = classify_error(sock.connect_ex((target, port)))
+
+            if state == "OPEN" and is_self_connection(sock):
+                return "CLOSED"
+
+            return state
 
     except TimeoutError:
         return "FILTERED"
