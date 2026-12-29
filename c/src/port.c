@@ -3,12 +3,10 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-/* 0 = conectou; caso contrario, devolve o codigo de erro (errno). */
 static int connect_timeout(int fd, const struct sockaddr_in *addr, int ms)
 {
     int flags = fcntl(fd, F_GETFL, 0);
@@ -34,44 +32,53 @@ static int connect_timeout(int fd, const struct sockaddr_in *addr, int ms)
     return error;
 }
 
+static void scan_port(struct sockaddr_in addr, int port)
+{
+    addr.sin_port = htons((uint16_t)port);
+
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == -1) {
+        perror("socket");
+        return;
+    }
+
+    int error = connect_timeout(fd, &addr, 1000);
+    if (error == 0)
+        printf("%d/tcp OPEN\n", port);
+    else if (error == ECONNREFUSED)
+        printf("%d/tcp CLOSED\n", port);
+    else if (error == ETIMEDOUT)
+        printf("%d/tcp FILTERED (sem resposta)\n", port);
+    else
+        printf("%d/tcp ERRO (%s)\n", port, strerror(error));
+
+    close(fd);
+}
+
 int main(int argc, char *argv[])
 {
     if (argc != 3) {
-        fprintf(stderr, "uso: %s <ipv4> <porta>\n", argv[0]);
+        fprintf(stderr, "uso: %s <ipv4> <inicio-fim>\n", argv[0]);
         return 2;
     }
 
-    char *end;
-    long port = strtol(argv[2], &end, 10);
-    if (end == argv[2] || *end != '\0' || port < 1 || port > 65535) {
-        fprintf(stderr, "porta invalida: %s\n", argv[2]);
+    int start, end;
+    char extra;
+    if (sscanf(argv[2], "%d-%d%c", &start, &end, &extra) != 2 ||
+        start < 1 || end > 65535 || start > end) {
+        fprintf(stderr, "intervalo invalido: %s\n", argv[2]);
         return 2;
     }
 
     struct sockaddr_in addr = {0};
     addr.sin_family = AF_INET;
-    addr.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, argv[1], &addr.sin_addr) != 1) {
         fprintf(stderr, "IP invalido: %s\n", argv[1]);
         return 2;
     }
 
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd == -1) {
-        perror("socket");
-        return 2;
-    }
+    for (int port = start; port <= end; port++)
+        scan_port(addr, port);
 
-    int error = connect_timeout(fd, &addr, 1000);
-    if (error == 0)
-        printf("%ld/tcp OPEN\n", port);
-    else if (error == ECONNREFUSED)
-        printf("%ld/tcp CLOSED\n", port);
-    else if (error == ETIMEDOUT)
-        printf("%ld/tcp FILTERED (sem resposta)\n", port);
-    else
-        printf("%ld/tcp ERRO (%s)\n", port, strerror(error));
-
-    close(fd);
-    return error == 0 ? 0 : 1;
+    return 0;
 }
