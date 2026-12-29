@@ -1,8 +1,8 @@
-
 import tempfile
 import unittest
 
 from pathlib import Path
+from unittest.mock import patch
 
 from aegis.reports.html_report import export_html
 
@@ -110,7 +110,27 @@ class TestHTMLReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             export_html("scan", "example.com", [], "")
 
+    @patch(
+        "aegis.reports.html_report.Path.write_text",
+        side_effect=OSError("Permission denied"),
+    )
+    def test_export_html_handles_os_error(self, mock_write):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output = Path(temp_dir) / "report.html"
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Unable to export HTML report: Permission denied",
+            ):
+                export_html(
+                    module="scan",
+                    target="example.com",
+                    results=[],
+                    output=str(output),
+                )
+
+            mock_write.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
-

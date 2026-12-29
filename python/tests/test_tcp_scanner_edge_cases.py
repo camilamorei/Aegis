@@ -1,0 +1,94 @@
+import socket
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from aegis.scanner.tcp_scanner import (
+    grab_banner,
+    identify_service,
+    extract_version,
+    scan_ports,
+)
+
+
+@patch("aegis.scanner.tcp_scanner.ssl.create_default_context")
+@patch("aegis.scanner.tcp_scanner.socket.create_connection")
+def test_tls_timeout_returns_no_banner(mock_connection, mock_context):
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    mock_connection.return_value = sock
+
+    tls_sock = MagicMock()
+    tls_sock.__enter__.return_value = tls_sock
+    tls_sock.recv.side_effect = socket.timeout
+
+    context = MagicMock()
+    context.wrap_socket.return_value = tls_sock
+    mock_context.return_value = context
+
+    result = grab_banner("127.0.0.1", 443)
+
+    assert result == "No banner available"
+
+
+@patch("aegis.scanner.tcp_scanner.socket.create_connection")
+def test_http_timeout_returns_no_banner(mock_connection):
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    sock.recv.side_effect = socket.timeout
+    mock_connection.return_value = sock
+
+    result = grab_banner("127.0.0.1", 80)
+
+    assert result == "No banner available"
+
+
+@patch("aegis.scanner.tcp_scanner.parse_mysql_handshake")
+@patch("aegis.scanner.tcp_scanner.socket.create_connection")
+def test_grab_banner_returns_recognized_mysql_banner(
+    mock_connection,
+    mock_parser,
+):
+    sock = MagicMock()
+    sock.__enter__.return_value = sock
+    sock.recv.return_value = b"mysql handshake"
+    mock_connection.return_value = sock
+
+    mock_parser.return_value = "MySQL 8.0.36"
+
+    result = grab_banner("127.0.0.1", 3307)
+
+    assert result == "MySQL 8.0.36"
+
+
+@pytest.mark.parametrize(
+    ("port", "banner", "expected"),
+    [
+        (443, "HTTP/1.1 200 OK", "HTTPS"),
+        (6379, "+PONG", "Redis"),
+        (3306, "MySQL 8.0.36", "MySQL"),
+        (5432, "PostgreSQL 16.0", "PostgreSQL"),
+        (8443, "unknown response", "HTTPS"),
+        (21, "unknown response", "FTP"),
+        (25, "unknown response", "SMTP"),
+    ],
+)
+def test_identify_service_additional_protocols(port, banner, expected):
+    assert identify_service(port, banner) == expected
+
+
+@pytest.mark.parametrize(
+    ("service", "banner", "expected"),
+    [
+        ("FTP", "220 Welcome to FTP", "220 Welcome to FTP"),
+        ("MySQL", "MySQL 8.0.36", "8.0.36"),
+        ("PostgreSQL", "PostgreSQL 16.0", "16.0"),
+    ],
+)
+def test_extract_version_additional_protocols(service, banner, expected):
+    assert extract_version(service, banner) == expected
+
+
+def test_scan_ports_rejects_ipv6():
+    with pytest.raises(ValueError, match="Only IPv4 addresses are supported"):
+        scan_ports("::1", 1, 80)

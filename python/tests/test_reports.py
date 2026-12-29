@@ -1,9 +1,9 @@
-
 import json
 import tempfile
 import unittest
 
 from pathlib import Path
+from unittest.mock import patch
 
 from aegis.reports.json_report import export_json
 
@@ -70,7 +70,24 @@ class TestJSONReport(unittest.TestCase):
         with self.assertRaises(ValueError):
             export_json("dns", "example.com", [], "")
 
+    @patch("aegis.reports.json_report.Path.open", side_effect=OSError("Permission denied"))
+    def test_export_json_handles_os_error(self, mock_open):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output = Path(temp_dir) / "report.json"
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Unable to export report: Permission denied",
+            ):
+                export_json(
+                    module="dns",
+                    target="example.com",
+                    results=[],
+                    output=str(output),
+                )
+
+            mock_open.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()
-
