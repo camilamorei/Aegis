@@ -17,6 +17,9 @@ dev = [
     "pytest"
 ]
 
+[project.scripts]
+aegis = "aegis.main:main"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 

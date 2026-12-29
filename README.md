@@ -40,25 +40,25 @@ python -m pip install -e .
 
 ```bash
 # Help
-python -m aegis --help
+aegis --help
 
 # Host discovery
-python -m aegis discover --target 192.168.1.0/24
+aegis discover --target 192.168.1.0/24
 
 # Port scan
-python -m aegis scan --target 127.0.0.1 --ports 1-1024
+aegis scan --target 127.0.0.1 --ports 1-1024
 
 # DNS records
-python -m aegis dns --domain example.com
+aegis dns --domain example.com
 
 # Subdomains
-python -m aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
+aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
 ```
 
 The four commands accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
-python -m aegis scan --target 127.0.0.1 --output scan.json --html scan.html
+aegis scan --target 127.0.0.1 --output scan.json --html scan.html
 ```
 
 ## Project Structure
