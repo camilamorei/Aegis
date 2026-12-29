@@ -83,6 +83,13 @@ static void scan_batch(struct sockaddr_in addr, int first, int count)
             if (fds[i].fd == -1 || fds[i].revents == 0)
                 continue;
 
+            if (fds[i].revents & POLLNVAL) {
+                errors[i] = EBADF;
+                fds[i].fd = -1;
+                pending--;
+                continue;
+            }
+
             socklen_t len = sizeof errors[i];
 
             if (getsockopt(fds[i].fd, SOL_SOCKET, SO_ERROR,

@@ -23,8 +23,13 @@
 static int poll_calls = 0;
 static int eintr_injected = 0;
 static int poll_failure_enabled = 0;
+static int poll_timeout_enabled = 0;
+static int poll_nval_enabled = 0;
+static int poll_err_enabled = 0;
+static int poll_hup_enabled = 0;
 static int socket_failure_enabled = 0;
 static int getsockopt_failure_enabled = 0;
+static int getsockopt_calls = 0;
 
 int __real_poll(struct pollfd *fds, nfds_t nfds, int timeout);
 int __real_socket(int domain, int type, int protocol);
@@ -46,6 +51,27 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout)
     if (poll_failure_enabled) {
         errno = EINVAL;
         return -1;
+    }
+
+    if (poll_timeout_enabled)
+        return 0;
+
+    if (poll_nval_enabled || poll_err_enabled || poll_hup_enabled) {
+        for (nfds_t i = 0; i < nfds; i++) {
+            if (fds[i].fd == -1)
+                continue;
+
+            if (poll_nval_enabled) {
+                close(fds[i].fd);
+                fds[i].revents = POLLNVAL;
+            } else if (poll_err_enabled) {
+                fds[i].revents = POLLERR;
+            } else {
+                fds[i].revents = POLLHUP;
+            }
+
+            return 1;
+        }
     }
 
     if (getsockopt_failure_enabled) {
@@ -73,7 +99,8 @@ int __wrap_socket(int domain, int type, int protocol)
 int __wrap_connect(int sockfd, const struct sockaddr *addr,
                    socklen_t addrlen)
 {
-    if (getsockopt_failure_enabled) {
+    if (getsockopt_failure_enabled || poll_nval_enabled ||
+        poll_err_enabled || poll_hup_enabled || poll_timeout_enabled) {
         errno = EINPROGRESS;
         return -1;
     }
@@ -84,9 +111,22 @@ int __wrap_connect(int sockfd, const struct sockaddr *addr,
 int __wrap_getsockopt(int sockfd, int level, int optname,
                       void *optval, socklen_t *optlen)
 {
+    getsockopt_calls++;
+
     if (getsockopt_failure_enabled) {
         errno = EIO;
         return -1;
+    }
+
+    if (poll_err_enabled || poll_hup_enabled) {
+        if (*optlen < sizeof(int)) {
+            errno = EINVAL;
+            return -1;
+        }
+
+        *(int *)optval = EIO;
+        *optlen = sizeof(int);
+        return 0;
     }
 
     return __real_getsockopt(sockfd, level, optname, optval, optlen);
@@ -304,12 +344,88 @@ int main(void)
     CHECK(strstr(getsockopt_error_output, "Closed: 0") != NULL);
     CHECK(strstr(getsockopt_error_output, "Filtered: 0") != NULL);
 
+    char poll_nval_output[OUTPUT_SIZE] = {0};
+
+    getsockopt_calls = 0;
+    poll_nval_enabled = 1;
+
+    capture_scan(target, open_port, open_port,
+                 poll_nval_output, sizeof poll_nval_output);
+
+    poll_nval_enabled = 0;
+
+    char expected_nval_error[128];
+    snprintf(expected_nval_error, sizeof expected_nval_error,
+             "%d/tcp ERROR (%s)", open_port, strerror(EBADF));
+
+    CHECK(strstr(poll_nval_output, expected_nval_error) != NULL);
+    CHECK(strstr(poll_nval_output, "Closed: 0") != NULL);
+    CHECK(strstr(poll_nval_output, "Filtered: 0") != NULL);
+    CHECK(getsockopt_calls == 0);
+
+    char poll_err_output[OUTPUT_SIZE] = {0};
+
+    getsockopt_calls = 0;
+    poll_err_enabled = 1;
+
+    capture_scan(target, open_port, open_port,
+                 poll_err_output, sizeof poll_err_output);
+
+    poll_err_enabled = 0;
+
+    char expected_poll_err[128];
+    snprintf(expected_poll_err, sizeof expected_poll_err,
+             "%d/tcp ERROR (%s)", open_port, strerror(EIO));
+
+    CHECK(strstr(poll_err_output, expected_poll_err) != NULL);
+    CHECK(strstr(poll_err_output, "Closed: 0") != NULL);
+    CHECK(strstr(poll_err_output, "Filtered: 0") != NULL);
+    CHECK(getsockopt_calls == 1);
+
+    char poll_hup_output[OUTPUT_SIZE] = {0};
+
+    getsockopt_calls = 0;
+    poll_hup_enabled = 1;
+
+    capture_scan(target, open_port, open_port,
+                 poll_hup_output, sizeof poll_hup_output);
+
+    poll_hup_enabled = 0;
+
+    char expected_poll_hup[128];
+    snprintf(expected_poll_hup, sizeof expected_poll_hup,
+             "%d/tcp ERROR (%s)", open_port, strerror(EIO));
+
+    CHECK(strstr(poll_hup_output, expected_poll_hup) != NULL);
+    CHECK(strstr(poll_hup_output, "Closed: 0") != NULL);
+    CHECK(strstr(poll_hup_output, "Filtered: 0") != NULL);
+    CHECK(getsockopt_calls == 1);
+
+    char poll_timeout_output[OUTPUT_SIZE] = {0};
+
+    getsockopt_calls = 0;
+    poll_timeout_enabled = 1;
+
+    capture_scan(target, open_port, open_port,
+                 poll_timeout_output, sizeof poll_timeout_output);
+
+    poll_timeout_enabled = 0;
+
+    CHECK(strstr(poll_timeout_output, "ERROR") == NULL);
+    CHECK(strstr(poll_timeout_output, "Closed: 0") != NULL);
+    CHECK(strstr(poll_timeout_output, "Filtered: 1") != NULL);
+    CHECK(getsockopt_calls == 0);
+
     printf("Open and closed port test:\n%s", open_output);
     printf("\nAll-closed port test:\n%s", closed_output);
     printf("\nSocket failure test:\n%s", error_output);
     printf("\nUnexpected poll failure test:\n%s", poll_error_output);
     printf("\nUnexpected getsockopt failure test:\n%s",
            getsockopt_error_output);
+    printf("\nPOLLNVAL test:\n%s", poll_nval_output);
+    printf("\nPOLLERR test:\n%s", poll_err_output);
+    printf("\nPOLLHUP test:\n%s", poll_hup_output);
+    printf("\nPoll timeout test:\n%s", poll_timeout_output);
 
     printf("\nEINTR was simulated and handled correctly.\n");
     printf("Three-port range with concurrency 2 was tested.\n");
@@ -317,6 +433,10 @@ int main(void)
     printf("Socket failure (EMFILE) was tested.\n");
     printf("Unexpected poll failure (EINVAL) was tested.\n");
     printf("Unexpected getsockopt failure (EIO) was tested.\n");
+    printf("POLLNVAL handling was tested.\n");
+    printf("POLLERR handling was tested.\n");
+    printf("POLLHUP handling was tested.\n");
+    printf("Poll timeout handling was tested.\n");
 
     close(server_fd);
 
