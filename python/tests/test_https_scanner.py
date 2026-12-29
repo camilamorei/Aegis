@@ -1,9 +1,9 @@
-
 import ssl
 import threading
 import unittest
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
@@ -11,6 +11,9 @@ from aegis.scanner.tcp_scanner import (
     identify_service,
     extract_version,
 )
+
+
+CERTS_DIR = Path(__file__).parent / "certs"
 
 
 class HTTPSHandler(BaseHTTPRequestHandler):
@@ -33,8 +36,8 @@ class TestHTTPSScanner(unittest.TestCase):
 
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(
-            certfile="tests/certs/cert.pem",
-            keyfile="tests/certs/key.pem"
+            certfile=CERTS_DIR / "cert.pem",
+            keyfile=CERTS_DIR / "key.pem"
         )
 
         cls.server.socket = context.wrap_socket(
@@ -140,7 +143,40 @@ class TestHTTPSScanner(unittest.TestCase):
             server_hostname="127.0.0.1"
         )
 
+    @patch("aegis.scanner.tcp_scanner.socket.create_connection")
+    @patch("aegis.scanner.tcp_scanner.ssl.create_default_context")
+    def test_https_response_reaches_4096_bytes(
+        self,
+        mock_context,
+        mock_connection
+    ):
+        mock_socket = MagicMock()
+        mock_tls_socket = MagicMock()
+
+        mock_connection.return_value.__enter__.return_value = (
+            mock_socket
+        )
+
+        context = MagicMock()
+        context.wrap_socket.return_value.__enter__.return_value = (
+            mock_tls_socket
+        )
+
+        mock_context.return_value = context
+
+        mock_tls_socket.recv.side_effect = [b"A" * 1024] * 4
+
+        banner = grab_banner(
+            "127.0.0.1",
+            443,
+            timeout=3.0,
+            use_tls=True
+        )
+
+        self.assertEqual(len(banner), 4096)
+        self.assertEqual(mock_tls_socket.recv.call_count, 4)
+        mock_tls_socket.recv.assert_called_with(1024)
+
 
 if __name__ == "__main__":
     unittest.main()
-

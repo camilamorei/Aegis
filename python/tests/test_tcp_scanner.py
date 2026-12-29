@@ -4,7 +4,7 @@ import threading
 import unittest
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
     identify_service,
@@ -160,6 +160,14 @@ class TestScanPortsResults(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(len(results[0]["banner"]), 150)
 
+    @patch("aegis.scanner.tcp_scanner.check_port")
+    def test_closed_port_is_not_added_to_results(self, mock_check_port):
+        mock_check_port.return_value = False
+
+        results = scan_ports("127.0.0.1", 8000, 8000)
+
+        self.assertEqual(results, [])
+
 
 class TestGrabBanner(unittest.TestCase):
 
@@ -244,6 +252,24 @@ class TestGrabBanner(unittest.TestCase):
         banner = grab_banner("127.0.0.1", 80)
 
         self.assertEqual(banner, "No banner available")
+
+    @patch("aegis.scanner.tcp_scanner.socket.create_connection")
+    def test_http_response_reaches_4096_bytes(self, mock_connection):
+        mock_socket = MagicMock()
+        mock_connection.return_value.__enter__.return_value = mock_socket
+
+        mock_socket.recv.side_effect = [b"A" * 1024] * 4
+
+        banner = grab_banner(
+            "127.0.0.1",
+            8080,
+            timeout=3.0,
+            use_tls=False,
+        )
+
+        self.assertEqual(len(banner), 4096)
+        self.assertEqual(mock_socket.recv.call_count, 4)
+        mock_socket.recv.assert_called_with(1024)
 
 
 class TestTCPScannerIntegration(unittest.TestCase):

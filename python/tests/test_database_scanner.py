@@ -379,6 +379,17 @@ class TestPostgreSQLScanner(unittest.TestCase):
             "PostgreSQL"
         )
 
+    def test_postgresql_response_with_unknown_parameter(self):
+        response = postgresql_message(
+            b"S",
+            b"application_name\x00aegis\x00"
+        )
+
+        self.assertEqual(
+            parse_postgresql_response(response),
+            "PostgreSQL"
+        )
+
     def test_invalid_postgresql_response(self):
         self.assertEqual(
             parse_postgresql_response(b"invalid"),
