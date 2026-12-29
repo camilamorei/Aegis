@@ -26,7 +26,7 @@ def export_json(
 
     report = {
         "tool": "Aegis",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "module": module,
         "target": target,
         "generated_at": datetime.now(

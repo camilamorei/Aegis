@@ -219,7 +219,7 @@ def export_html(
         </section>
 
         <footer>
-            Aegis v0.1.0 | Generated automatically
+            Aegis v0.2.0 | Generated automatically
         </footer>
 
     </main>

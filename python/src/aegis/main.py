@@ -73,7 +73,7 @@ def main():
     parser.add_argument(
         "--version",
         action="version",
-        version="Aegis 0.1.0"
+        version="Aegis 0.2.0"
     )
 
     subparsers = parser.add_subparsers(
