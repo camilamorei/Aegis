@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #define OUTPUT_SIZE 2048
@@ -29,13 +30,19 @@ static int poll_nval_enabled = 0;
 static int poll_err_enabled = 0;
 static int poll_hup_enabled = 0;
 static int socket_failure_enabled = 0;
+static int socket_failure_once_enabled = 0;
+static int socket_calls = 0;
 static int getsockopt_failure_enabled = 0;
 static int getsockopt_calls = 0;
 static int eintr_forever_enabled = 0;
 static int connect_immediate_enabled = 0;
+static int connect_pending_enabled = 0;
 static int self_connect_enabled = 0;
 static int unreachable_enabled = 0;
 static int connect_calls = 0;
+static int clock_failure_enabled = 0;
+static int clock_failure_at_call = 0;
+static int clock_calls = 0;
 
 /* Ownership tracking for descriptors created by the scanner. */
 static int tracking = 0;
@@ -52,6 +59,28 @@ int __real_connect(int sockfd, const struct sockaddr *addr,
                    socklen_t addrlen);
 int __real_getsockopt(int sockfd, int level, int optname,
                       void *optval, socklen_t *optlen);
+int __real_clock_gettime(clockid_t clock_id, struct timespec *tp);
+
+int __wrap_clock_gettime(clockid_t clock_id, struct timespec *tp)
+{
+    if (clock_failure_enabled) {
+        clock_calls++;
+
+        if (clock_calls == clock_failure_at_call) {
+            /*
+             * Keep a valid timestamp so the current scanner
+             * implementation can be tested deterministically.
+             */
+            if (__real_clock_gettime(clock_id, tp) == -1)
+                return -1;
+
+            errno = EIO;
+            return -1;
+        }
+    }
+
+    return __real_clock_gettime(clock_id, tp);
+}
 
 static void release_fd(int fd)
 {
@@ -140,7 +169,15 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout)
 
 int __wrap_socket(int domain, int type, int protocol)
 {
+    socket_calls++;
+
     if (socket_failure_enabled) {
+        errno = EMFILE;
+        return -1;
+    }
+
+    if (socket_failure_once_enabled && socket_calls == 2) {
+        socket_failure_once_enabled = 0;
         errno = EMFILE;
         return -1;
     }
@@ -161,6 +198,11 @@ int __wrap_connect(int sockfd, const struct sockaddr *addr,
     if (connect_immediate_enabled)
         return 0;
 
+    if (connect_pending_enabled) {
+        errno = EINPROGRESS;
+        return -1;
+    }
+
     if (unreachable_enabled) {
         /* One connection stays pending, the rest fail at once. */
         errno = connect_calls++ == 0 ? EINPROGRESS : ENETUNREACH;
@@ -173,8 +215,9 @@ int __wrap_connect(int sockfd, const struct sockaddr *addr,
         return __real_connect(sockfd, addr, addrlen);
     }
 
-    if (eintr_forever_enabled || getsockopt_failure_enabled || poll_nval_enabled ||
-        poll_err_enabled || poll_hup_enabled || poll_timeout_enabled) {
+    if (eintr_forever_enabled || getsockopt_failure_enabled ||
+        poll_nval_enabled || poll_err_enabled || poll_hup_enabled ||
+        poll_timeout_enabled) {
         errno = EINPROGRESS;
         return -1;
     }
@@ -399,6 +442,78 @@ int main(void)
     CHECK(strstr(error_output, "Closed: 0") != NULL);
     CHECK(strstr(error_output, "Filtered: 0") != NULL);
 
+    /*
+     * A pending connection followed by EMFILE must not lose the
+     * unprocessed port. The scanner must finish the first connection,
+     * close its descriptor, and retry the remaining port.
+     */
+    char recovery_output[OUTPUT_SIZE] = {0};
+
+    socket_calls = 0;
+    socket_failure_once_enabled = 1;
+    connect_pending_enabled = 1;
+    poll_timeout_enabled = 1;
+
+    capture_scan_batch(target, 1, 2, 2,
+                       recovery_output, sizeof recovery_output);
+
+    poll_timeout_enabled = 0;
+    connect_pending_enabled = 0;
+
+    CHECK(strstr(recovery_output, "ERROR") == NULL);
+    CHECK(strstr(recovery_output, "Closed: 0") != NULL);
+    CHECK(strstr(recovery_output, "Filtered: 2") != NULL);
+    CHECK(socket_calls == 3);
+    CHECK(scan_status == 0);
+
+    /*
+     * A clock failure while calculating the initial deadline must
+     * report an error and close every pending descriptor.
+     */
+    char clock_initial_error_output[OUTPUT_SIZE] = {0};
+
+    clock_calls = 0;
+    clock_failure_at_call = 1;
+    clock_failure_enabled = 1;
+    connect_pending_enabled = 1;
+
+    capture_scan_batch(target, 1, 2, 2,
+                       clock_initial_error_output,
+                       sizeof clock_initial_error_output);
+
+    clock_failure_enabled = 0;
+    connect_pending_enabled = 0;
+
+    CHECK(strstr(clock_initial_error_output,
+                 "ERROR (Input/output error)") != NULL);
+    CHECK(strstr(clock_initial_error_output, "Closed: 0") != NULL);
+    CHECK(strstr(clock_initial_error_output, "Filtered: 0") != NULL);
+    CHECK(scan_status == -1);
+
+    /*
+     * A clock failure while checking the deadline must also report
+     * an error and close every pending descriptor.
+     */
+    char clock_loop_error_output[OUTPUT_SIZE] = {0};
+
+    clock_calls = 0;
+    clock_failure_at_call = 2;
+    clock_failure_enabled = 1;
+    connect_pending_enabled = 1;
+
+    capture_scan_batch(target, 1, 2, 2,
+                       clock_loop_error_output,
+                       sizeof clock_loop_error_output);
+
+    clock_failure_enabled = 0;
+    connect_pending_enabled = 0;
+
+    CHECK(strstr(clock_loop_error_output,
+                 "ERROR (Input/output error)") != NULL);
+    CHECK(strstr(clock_loop_error_output, "Closed: 0") != NULL);
+    CHECK(strstr(clock_loop_error_output, "Filtered: 0") != NULL);
+    CHECK(scan_status == -1);
+
     char poll_error_output[OUTPUT_SIZE] = {0};
 
     poll_failure_enabled = 1;
@@ -590,6 +705,11 @@ int main(void)
     printf("Open and closed port test:\n%s", open_output);
     printf("\nAll-closed port test:\n%s", closed_output);
     printf("\nSocket failure test:\n%s", error_output);
+    printf("\nEMFILE recovery test:\n%s", recovery_output);
+    printf("\nClock initial failure test:\n%s",
+           clock_initial_error_output);
+    printf("\nClock loop failure test:\n%s",
+           clock_loop_error_output);
     printf("\nUnexpected poll failure test:\n%s", poll_error_output);
     printf("\nUnexpected getsockopt failure test:\n%s",
            getsockopt_error_output);
@@ -602,6 +722,9 @@ int main(void)
     printf("Three-port range with concurrency 2 was tested.\n");
     printf("Two consecutive closed ports were tested.\n");
     printf("Socket failure (EMFILE) was tested.\n");
+    printf("EMFILE recovery with a pending connection was tested.\n");
+    printf("Initial clock_gettime failure was tested.\n");
+    printf("Loop clock_gettime failure was tested.\n");
     printf("Unexpected poll failure (EINVAL) was tested.\n");
     printf("Unexpected getsockopt failure (EIO) was tested.\n");
     printf("POLLNVAL handling was tested.\n");

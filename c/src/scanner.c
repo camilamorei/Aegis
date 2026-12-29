@@ -15,11 +15,15 @@
 static int closed_count = 0;
 static int filtered_count = 0;
 
-static long long now_ms(void)
+static int now_ms(long long *result)
 {
     struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec * 1000LL + t.tv_nsec / 1000000LL;
+
+    if (clock_gettime(CLOCK_MONOTONIC, &t) == -1)
+        return -1;
+
+    *result = t.tv_sec * 1000LL + t.tv_nsec / 1000000LL;
+    return 0;
 }
 
 static int start_connect(struct sockaddr_in addr, int port, int *fd)
@@ -111,10 +115,25 @@ static int scan_batch(struct sockaddr_in addr, int first, int count,
         }
     }
 
-    long long deadline = now_ms() + TIMEOUT_MS;
+    long long deadline;
 
-    while (pending > 0) {
-        long long left = deadline - now_ms();
+    if (now_ms(&deadline) == -1) {
+        poll_error = errno;
+        *complete = 0;
+    } else {
+        deadline += TIMEOUT_MS;
+    }
+
+    while (pending > 0 && poll_error == 0) {
+        long long current;
+
+        if (now_ms(&current) == -1) {
+            poll_error = errno;
+            *complete = 0;
+            break;
+        }
+
+        long long left = deadline - current;
 
         if (left <= 0)
             break;
