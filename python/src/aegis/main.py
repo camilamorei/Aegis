@@ -214,6 +214,9 @@ def main():
                     + result["banner"]
                 )
 
+                if result.get("certificate"):
+                    print(f"{'':<12}TLS: {result['certificate']}")
+
             print(f"\n[AEGIS] {len(results)} open port(s) found.")
             print(f"[AEGIS] Scan completed in {elapsed:.2f} seconds.")
 

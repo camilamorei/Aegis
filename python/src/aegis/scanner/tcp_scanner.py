@@ -1,9 +1,13 @@
 
 import ipaddress
+import re
 import socket
 import ssl
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
+
+from cryptography import x509
+from cryptography.x509.oid import NameOID
 
 
 COMMON_SERVICES = {
@@ -17,6 +21,7 @@ COMMON_SERVICES = {
     443: "HTTPS",
     3306: "MySQL",
     6379: "Redis",
+    11211: "Memcached",
     8000: "HTTP",
     8080: "HTTP",
     8081: "HTTP",
@@ -28,6 +33,7 @@ HTTPS_PORTS = {443, 8443}
 REDIS_PORTS = {6379}
 MYSQL_PORTS = {3306}
 POSTGRESQL_PORTS = {5432}
+MEMCACHED_PORTS = {11211}
 
 
 def parse_mysql_handshake(data: bytes) -> str:
@@ -132,6 +138,98 @@ def parse_postgresql_response(data: bytes) -> str:
     return "No banner available"
 
 
+def send_probe(
+    target: str,
+    port: int,
+    payload: bytes,
+    timeout: float
+) -> bytes:
+    """Abre uma conexão nova, envia a sonda e lê uma resposta."""
+    try:
+        with socket.create_connection(
+            (target, port),
+            timeout=timeout
+        ) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(payload)
+            return sock.recv(4096)
+
+    except OSError:
+        return b""
+
+
+def probe_unknown_service(
+    target: str,
+    port: int,
+    timeout: float
+) -> str | None:
+    """Testa Redis, Memcached e PostgreSQL fora das portas padrão."""
+    reply = send_probe(target, port, b"*1\r\n$4\r\nPING\r\n", timeout)
+
+    if reply.startswith((b"+PONG", b"-NOAUTH")):
+        return reply.decode("utf-8", errors="replace").strip()
+
+    reply = send_probe(target, port, b"version\r\n", timeout)
+
+    if reply.startswith(b"VERSION "):
+        return reply.decode("utf-8", errors="replace").strip()
+
+    reply = send_probe(
+        target,
+        port,
+        build_postgresql_startup_message(),
+        timeout
+    )
+    banner = parse_postgresql_response(reply)
+
+    if banner != "No banner available":
+        return banner
+
+    return None
+
+
+def get_tls_certificate(
+    target: str,
+    port: int,
+    timeout: float = 2.0
+) -> str:
+    """Resume o certificado TLS, mesmo que ele não seja confiável."""
+    def handshake(context):
+        with socket.create_connection(
+            (target, port),
+            timeout=timeout
+        ) as sock:
+            with context.wrap_socket(sock, server_hostname=target) as tls:
+                return tls.getpeercert(binary_form=True)
+
+    # Sem verificação: só para LER o certificado, nenhum dado é enviado.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+
+    try:
+        certificate = x509.load_der_x509_certificate(handshake(context))
+    except (OSError, ValueError):
+        return ""
+
+    try:
+        handshake(ssl.create_default_context())
+        status = "trusted"
+    except OSError:
+        status = "untrusted"
+
+    def common_name(name):
+        values = name.get_attributes_for_oid(NameOID.COMMON_NAME)
+        return values[0].value if values else name.rfc4514_string()
+
+    return (
+        f"CN={common_name(certificate.subject)}; "
+        f"issuer={common_name(certificate.issuer)}; "
+        f"expires={certificate.not_valid_after_utc:%Y-%m-%d}; "
+        f"{status}"
+    )
+
+
 def grab_banner(
     target: str,
     port: int,
@@ -222,6 +320,19 @@ def grab_banner(
                     errors="replace"
                 ).strip()
 
+            # Memcached: responde ao comando version.
+            if port in MEMCACHED_PORTS:
+                sock.sendall(b"version\r\n")
+                response = sock.recv(4096)
+
+                if not response:
+                    return "No banner available"
+
+                return response.decode(
+                    "utf-8",
+                    errors="replace"
+                ).strip()
+
             # MySQL: o servidor envia o handshake primeiro.
             if port in MYSQL_PORTS:
                 response = sock.recv(4096)
@@ -274,6 +385,12 @@ def grab_banner(
                 except socket.timeout:
                     break
 
+            if port not in HTTP_PORTS and not response.startswith(b"HTTP/"):
+                found = probe_unknown_service(target, port, timeout)
+
+                if found:
+                    return found
+
             if not response:
                 return "No banner available"
 
@@ -306,6 +423,21 @@ def identify_service(port: int, banner: str) -> str:
     if response.startswith("POSTGRESQL"):
         return "PostgreSQL"
 
+    if response.startswith("VERSION "):
+        return "Memcached"
+
+    if response.startswith("220"):
+        if "SMTP" in response:
+            return "SMTP"
+        if "FTP" in response:
+            return "FTP"
+
+    if response.startswith("+OK") and ("POP3" in response or "DOVECOT" in response):
+        return "POP3"
+
+    if response.startswith("* OK") and "IMAP" in response:
+        return "IMAP"
+
     if port in HTTPS_PORTS:
         return "HTTPS"
 
@@ -329,6 +461,21 @@ def extract_version(service: str, banner: str) -> str:
 
     if service == "SSH" and banner.startswith("SSH-"):
         return banner.splitlines()[0].strip()
+
+    first = banner.splitlines()[0].strip() if banner else ""
+
+    if service == "Memcached" and first.startswith("VERSION "):
+        return first[len("VERSION "):]
+
+    patterns = {
+        "SMTP": r"^220[ -]\S+ ESMTP (.+)",
+        "POP3": r"^\+OK (.+)",
+        "IMAP": r"^\* OK (?:\[[^\]]*\] )?(.+)",
+    }
+
+    if service in patterns:
+        match = re.match(patterns[service], first)
+        return match.group(1) if match else "Unknown"
 
     if service == "FTP" and banner:
         return banner.splitlines()[0].strip()
@@ -394,49 +541,46 @@ def scan_ports(
     if timeout <= 0:
         raise ValueError("Timeout must be greater than zero.")
 
-    open_ports = []
+    def inspect_port(port: int) -> dict | None:
+        if not check_port(target, port, timeout):
+            return None
 
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        tasks = {
-            executor.submit(
-                check_port,
-                target,
-                port,
-                timeout
-            ): port
+        banner = grab_banner(target, port, timeout)
+        service = identify_service(port, banner)
 
-            for port in range(start_port, end_port + 1)
+        first_line = (
+            banner.splitlines()[0]
+            if banner != "No banner available"
+            else banner
+        )
+
+        result = {
+            "port": port,
+            "state": "OPEN",
+            "service": service,
+            "version": extract_version(service, banner),
+            "banner": first_line[:150]
         }
 
-        for task in as_completed(tasks):
-            port = tasks[task]
+        if port in HTTPS_PORTS:
+            certificate = get_tls_certificate(target, port, timeout)
 
-            if task.result():
-                banner = grab_banner(
-                    target,
-                    port,
-                    timeout
-                )
+            if certificate:
+                result["certificate"] = certificate
 
-                service = identify_service(port, banner)
-                version = extract_version(service, banner)
+        return result
 
-                first_line = (
-                    banner.splitlines()[0]
-                    if banner != "No banner available"
-                    else banner
-                )
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        ports = range(start_port, end_port + 1)
+        open_ports = [
+            result
+            for result in executor.map(inspect_port, ports)
+            if result
+        ]
 
-                open_ports.append({
-                    "port": port,
-                    "state": "OPEN",
-                    "service": service,
-                    "version": version,
-                    "banner": first_line[:150]
-                })
+    # Mantém as mesmas colunas em todas as linhas do relatório.
+    if any("certificate" in item for item in open_ports):
+        for item in open_ports:
+            item.setdefault("certificate", "")
 
-    return sorted(
-        open_ports,
-        key=lambda item: item["port"]
-    )
-
+    return open_ports

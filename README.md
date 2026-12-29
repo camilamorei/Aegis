@@ -20,7 +20,7 @@ Aegis discovers hosts, scans TCP ports, identifies services and enumerates DNS r
 | `dns` | Queries A, AAAA, MX, NS, TXT and CNAME records |
 | `subdomains` | Concurrent subdomain enumeration, with custom wordlists |
 
-Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, Redis, MySQL and PostgreSQL, among others. Results can be exported to JSON and HTML.
+Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others. HTTPS scans also report the TLS certificate (subject, issuer, expiry and trust). Results can be exported to JSON and HTML.
 
 ## Getting Started
 
