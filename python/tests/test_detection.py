@@ -44,11 +44,15 @@ class TestContentDetection(unittest.TestCase):
             barrier.wait()
             return "No banner available"
 
-        with patch("aegis.scanner.tcp_scanner.check_port", return_value=True):
+        with patch(
+            "aegis.scanner.tcp_scanner.get_port_state",
+            return_value="OPEN",
+        ):
             with patch("aegis.scanner.tcp_scanner.grab_banner", slow_banner):
                 results = scan_ports("127.0.0.1", 9000, 9002)
 
         self.assertEqual([r["port"] for r in results], [9000, 9001, 9002])
+        self.assertEqual([r["state"] for r in results], ["OPEN"] * 3)
 
 
 class TestCertificate(unittest.TestCase):

@@ -1,4 +1,5 @@
 
+import errno
 import ipaddress
 import re
 import socket
@@ -34,6 +35,9 @@ REDIS_PORTS = {6379}
 MYSQL_PORTS = {3306}
 POSTGRESQL_PORTS = {5432}
 MEMCACHED_PORTS = {11211}
+
+# connect_ex() reports an expired socket timeout as EAGAIN/EWOULDBLOCK.
+TIMEOUT_ERRORS = {errno.ETIMEDOUT, errno.EAGAIN, errno.EWOULDBLOCK}
 
 
 def parse_mysql_handshake(data: bytes) -> str:
@@ -489,12 +493,25 @@ def extract_version(service: str, banner: str) -> str:
     return "Unknown"
 
 
-def check_port(
+def classify_error(code: int | None) -> str:
+    if code == 0:
+        return "OPEN"
+
+    if code == errno.ECONNREFUSED:
+        return "CLOSED"
+
+    if code in TIMEOUT_ERRORS:
+        return "FILTERED"
+
+    return "ERROR"
+
+
+def get_port_state(
     target: str,
     port: int,
     timeout: float = 1.0
-) -> bool:
-
+) -> str:
+    """Connect once and return OPEN, CLOSED, FILTERED or ERROR."""
     try:
         with socket.socket(
             socket.AF_INET,
@@ -503,10 +520,22 @@ def check_port(
 
             sock.settimeout(timeout)
 
-            return sock.connect_ex((target, port)) == 0
+            return classify_error(sock.connect_ex((target, port)))
 
-    except OSError:
-        return False
+    except TimeoutError:
+        return "FILTERED"
+
+    except OSError as error:
+        return classify_error(error.errno)
+
+
+def check_port(
+    target: str,
+    port: int,
+    timeout: float = 1.0
+) -> bool:
+
+    return get_port_state(target, port, timeout) == "OPEN"
 
 
 def scan_ports(
@@ -541,9 +570,17 @@ def scan_ports(
     if timeout <= 0:
         raise ValueError("Timeout must be greater than zero.")
 
-    def inspect_port(port: int) -> dict | None:
-        if not check_port(target, port, timeout):
-            return None
+    def inspect_port(port: int) -> dict:
+        state = get_port_state(target, port, timeout)
+
+        if state != "OPEN":
+            return {
+                "port": port,
+                "state": state,
+                "service": "UNKNOWN",
+                "version": "Unknown",
+                "banner": "No banner available"
+            }
 
         banner = grab_banner(target, port, timeout)
         service = identify_service(port, banner)
@@ -572,15 +609,11 @@ def scan_ports(
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
         ports = range(start_port, end_port + 1)
-        open_ports = [
-            result
-            for result in executor.map(inspect_port, ports)
-            if result
-        ]
+        results = list(executor.map(inspect_port, ports))
 
     # Mantém as mesmas colunas em todas as linhas do relatório.
-    if any("certificate" in item for item in open_ports):
-        for item in open_ports:
+    if any("certificate" in item for item in results):
+        for item in results:
             item.setdefault("certificate", "")
 
-    return open_ports
+    return results

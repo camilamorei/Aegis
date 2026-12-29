@@ -1,4 +1,5 @@
 
+import errno
 import socket
 import threading
 import unittest
@@ -10,6 +11,7 @@ from aegis.scanner.tcp_scanner import (
     identify_service,
     extract_version,
     check_port,
+    get_port_state,
     scan_ports,
     grab_banner,
 )
@@ -135,9 +137,9 @@ class TestCheckPort(unittest.TestCase):
 class TestScanPortsResults(unittest.TestCase):
 
     @patch("aegis.scanner.tcp_scanner.grab_banner")
-    @patch("aegis.scanner.tcp_scanner.check_port")
-    def test_results_are_sorted(self, mock_check_port, mock_grab_banner):
-        mock_check_port.return_value = True
+    @patch("aegis.scanner.tcp_scanner.get_port_state")
+    def test_results_are_sorted(self, mock_state, mock_grab_banner):
+        mock_state.return_value = "OPEN"
         mock_grab_banner.return_value = "No banner available"
 
         results = scan_ports("127.0.0.1", 8000, 8002, workers=3)
@@ -148,11 +150,11 @@ class TestScanPortsResults(unittest.TestCase):
         )
 
     @patch("aegis.scanner.tcp_scanner.grab_banner")
-    @patch("aegis.scanner.tcp_scanner.check_port")
+    @patch("aegis.scanner.tcp_scanner.get_port_state")
     def test_banner_is_limited_to_150_characters(
-        self, mock_check_port, mock_grab_banner
+        self, mock_state, mock_grab_banner
     ):
-        mock_check_port.return_value = True
+        mock_state.return_value = "OPEN"
         mock_grab_banner.return_value = "A" * 200
 
         results = scan_ports("127.0.0.1", 8000, 8000)
@@ -160,13 +162,64 @@ class TestScanPortsResults(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(len(results[0]["banner"]), 150)
 
-    @patch("aegis.scanner.tcp_scanner.check_port")
-    def test_closed_port_is_not_added_to_results(self, mock_check_port):
-        mock_check_port.return_value = False
+    @patch("aegis.scanner.tcp_scanner.grab_banner")
+    @patch("aegis.scanner.tcp_scanner.get_port_state")
+    def test_non_open_ports_are_reported_without_banner_grab(
+        self, mock_state, mock_grab_banner
+    ):
+        states = {8000: "CLOSED", 8001: "FILTERED", 8002: "ERROR"}
+        mock_state.side_effect = lambda target, port, timeout: states[port]
 
-        results = scan_ports("127.0.0.1", 8000, 8000)
+        results = scan_ports("127.0.0.1", 8000, 8002, workers=3)
 
-        self.assertEqual(results, [])
+        self.assertEqual(
+            results,
+            [
+                {
+                    "port": port,
+                    "state": state,
+                    "service": "UNKNOWN",
+                    "version": "Unknown",
+                    "banner": "No banner available",
+                }
+                for port, state in states.items()
+            ],
+        )
+        mock_grab_banner.assert_not_called()
+
+
+class TestGetPortState(unittest.TestCase):
+
+    @patch("aegis.scanner.tcp_scanner.socket.socket")
+    def test_connect_codes(self, mock_socket_factory):
+        mock_socket = mock_socket_factory.return_value.__enter__.return_value
+        cases = [
+            (0, "OPEN"),
+            (errno.ECONNREFUSED, "CLOSED"),
+            (errno.ETIMEDOUT, "FILTERED"),
+            (errno.EAGAIN, "FILTERED"),
+            (errno.EHOSTUNREACH, "ERROR"),
+            (errno.ENETUNREACH, "ERROR"),
+        ]
+
+        for code, state in cases:
+            with self.subTest(code=code):
+                mock_socket.connect_ex.return_value = code
+                self.assertEqual(get_port_state("127.0.0.1", 80), state)
+
+    @patch("aegis.scanner.tcp_scanner.socket.socket")
+    def test_raised_errors(self, mock_socket_factory):
+        mock_socket = mock_socket_factory.return_value.__enter__.return_value
+        cases = [
+            (TimeoutError(), "FILTERED"),
+            (OSError(errno.ECONNREFUSED, "refused"), "CLOSED"),
+            (OSError(errno.EMFILE, "too many open files"), "ERROR"),
+        ]
+
+        for error, state in cases:
+            with self.subTest(error=error):
+                mock_socket.connect_ex.side_effect = error
+                self.assertEqual(get_port_state("127.0.0.1", 80), state)
 
 
 class TestGrabBanner(unittest.TestCase):

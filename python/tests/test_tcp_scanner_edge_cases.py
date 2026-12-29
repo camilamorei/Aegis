@@ -1,8 +1,10 @@
 import socket
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from aegis.main import main
 from aegis.scanner.tcp_scanner import (
     grab_banner,
     identify_service,
@@ -92,3 +94,28 @@ def test_extract_version_additional_protocols(service, banner, expected):
 def test_scan_ports_rejects_ipv6():
     with pytest.raises(ValueError, match="Only IPv4 addresses are supported"):
         scan_ports("::1", 1, 80)
+
+
+@patch("aegis.main.scan_ports")
+def test_cli_summary_counts_each_state(mock_scan, monkeypatch, capsys):
+    states = ["OPEN", "CLOSED", "CLOSED", "FILTERED", "ERROR"]
+    mock_scan.return_value = [
+        {
+            "port": port,
+            "state": state,
+            "service": "UNKNOWN",
+            "version": "Unknown",
+            "banner": "No banner available",
+        }
+        for port, state in enumerate(states, start=1)
+    ]
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["aegis", "scan", "--target", "127.0.0.1", "--ports", "1-5"],
+    )
+
+    main()
+
+    output = capsys.readouterr().out
+    assert "1 open, 2 closed, 1 filtered, 1 error(s)." in output

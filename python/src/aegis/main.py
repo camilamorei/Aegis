@@ -2,6 +2,8 @@
 import argparse
 import time
 
+from collections import Counter
+
 from aegis.discovery.host_discovery import discover_hosts
 from aegis.scanner.tcp_scanner import scan_ports
 from aegis.dns.enumeration import enumerate_dns
@@ -217,7 +219,14 @@ def main():
                 if result.get("certificate"):
                     print(f"{'':<12}TLS: {result['certificate']}")
 
-            print(f"\n[AEGIS] {len(results)} open port(s) found.")
+            states = Counter(result["state"] for result in results)
+
+            print(
+                f"\n[AEGIS] {states['OPEN']} open, "
+                f"{states['CLOSED']} closed, "
+                f"{states['FILTERED']} filtered, "
+                f"{states['ERROR']} error(s)."
+            )
             print(f"[AEGIS] Scan completed in {elapsed:.2f} seconds.")
 
             export_reports(
