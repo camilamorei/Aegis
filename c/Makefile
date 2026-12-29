@@ -21,7 +21,7 @@ $(TEST_PARSER): $(TEST_PARSER_SOURCES) include/parser.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_PARSER_SOURCES) -o $(TEST_PARSER)
 
 $(TEST_SCANNER): $(TEST_SCANNER_SOURCES) include/scanner.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_SCANNER_SOURCES) -Wl,--wrap=poll -o $(TEST_SCANNER)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(TEST_SCANNER_SOURCES) -Wl,--wrap=poll -Wl,--wrap=socket -Wl,--wrap=connect -Wl,--wrap=getsockopt -o $(TEST_SCANNER)
 
 test: $(TARGET) $(TEST_PARSER) $(TEST_SCANNER)
 	./tests/test_cli.sh

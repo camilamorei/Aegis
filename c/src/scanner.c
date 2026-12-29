@@ -42,6 +42,7 @@ static void scan_batch(struct sockaddr_in addr, int first, int count)
     struct pollfd fds[MAX_BATCH];
     int errors[MAX_BATCH];
     int pending = 0;
+    int poll_error = 0;
 
     for (int i = 0; i < count; i++) {
         int fd;
@@ -67,10 +68,15 @@ static void scan_batch(struct sockaddr_in addr, int first, int count)
 
         int ready = poll(fds, (nfds_t)count, (int)left);
 
-        if (ready < 0 && errno == EINTR)
-            continue;
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
 
-        if (ready <= 0)
+            poll_error = errno;
+            break;
+        }
+
+        if (ready == 0)
             break;
 
         for (int i = 0; i < count; i++) {
@@ -94,7 +100,11 @@ static void scan_batch(struct sockaddr_in addr, int first, int count)
 
         if (fds[i].fd != -1) {
             close(fds[i].fd);
-            errors[i] = ETIMEDOUT;
+
+            if (poll_error != 0)
+                errors[i] = poll_error;
+            else
+                errors[i] = ETIMEDOUT;
         }
 
         if (errors[i] == 0) {
