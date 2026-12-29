@@ -567,7 +567,11 @@ int main(void)
     poll_timeout_enabled = 0;
     unreachable_enabled = 0;
 
-    CHECK(strstr(output, "Filtered: 1") != NULL);
+    /* Immediate errors are reported and make the scan incomplete. */
+    CHECK(strstr(output, strerror(ENETUNREACH)) != NULL);
+    CHECK(strstr(output, "Closed: 0\n") != NULL);
+    CHECK(strstr(output, "Filtered: 1\n") != NULL);
+    CHECK(scan_status == -1);
 
     CHECK(setrlimit(RLIMIT_NOFILE, &saved) == 0);
 
