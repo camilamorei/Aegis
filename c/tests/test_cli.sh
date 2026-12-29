@@ -18,8 +18,11 @@ run_invalid()
     expected="$1"
     shift
 
-    if "$BIN" "$@" >"$TMP" 2>&1; then
-        fail "command should have been rejected"
+    status=0
+    "$BIN" "$@" >"$TMP" 2>&1 || status=$?
+
+    if [ "$status" -ne 2 ]; then
+        fail "expected exit code 2, got $status"
     fi
 
     if ! grep -Fq "$expected" "$TMP"; then
@@ -35,5 +38,7 @@ run_invalid "invalid IP:" "999.0.0.1" "1-10"
 run_invalid "invalid port range:" "127.0.0.1" "0-10"
 run_invalid "invalid port range:" "127.0.0.1" "100-1"
 run_invalid "invalid concurrency" "127.0.0.1" "1-100" "0"
+run_invalid "invalid concurrency" "127.0.0.1" "1-100" "4097"
+run_invalid "invalid concurrency" "127.0.0.1" "1-100" "abc"
 
 printf "\nAll CLI tests passed!\n"

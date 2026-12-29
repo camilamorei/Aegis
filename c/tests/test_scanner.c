@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -30,7 +31,21 @@ static int poll_hup_enabled = 0;
 static int socket_failure_enabled = 0;
 static int getsockopt_failure_enabled = 0;
 static int getsockopt_calls = 0;
+static int eintr_forever_enabled = 0;
+static int connect_immediate_enabled = 0;
+static int self_connect_enabled = 0;
+static int unreachable_enabled = 0;
+static int connect_calls = 0;
 
+/* Ownership tracking for descriptors created by the scanner. */
+static int tracking = 0;
+static char scanner_owns[65536];
+static int live_fds = 0;
+static int bad_closes = 0;
+static nfds_t max_nfds = 0;
+static int scan_status = 0;
+
+int __real_close(int fd);
 int __real_poll(struct pollfd *fds, nfds_t nfds, int timeout);
 int __real_socket(int domain, int type, int protocol);
 int __real_connect(int sockfd, const struct sockaddr *addr,
@@ -38,9 +53,39 @@ int __real_connect(int sockfd, const struct sockaddr *addr,
 int __real_getsockopt(int sockfd, int level, int optname,
                       void *optval, socklen_t *optlen);
 
+static void release_fd(int fd)
+{
+    if (fd >= 0 && fd < 65536 && scanner_owns[fd]) {
+        scanner_owns[fd] = 0;
+        live_fds--;
+    } else {
+        bad_closes++;
+    }
+}
+
+int __wrap_close(int fd)
+{
+    if (tracking)
+        release_fd(fd);
+
+    return __real_close(fd);
+}
+
 int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout)
 {
     poll_calls++;
+
+    if (nfds > max_nfds)
+        max_nfds = nfds;
+
+    CHECK(timeout >= 0);
+
+    if (eintr_forever_enabled) {
+        CHECK(poll_calls < 100);
+        usleep(50000);
+        errno = EINTR;
+        return -1;
+    }
 
     if (!eintr_injected) {
         eintr_injected = 1;
@@ -53,8 +98,13 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout)
         return -1;
     }
 
-    if (poll_timeout_enabled)
+    if (poll_timeout_enabled) {
+        /* Keep the kernel's argument validation (e.g. nfds > limit). */
+        if (__real_poll(fds, nfds, 0) < 0)
+            return -1;
+
         return 0;
+    }
 
     if (poll_nval_enabled || poll_err_enabled || poll_hup_enabled) {
         for (nfds_t i = 0; i < nfds; i++) {
@@ -62,7 +112,9 @@ int __wrap_poll(struct pollfd *fds, nfds_t nfds, int timeout)
                 continue;
 
             if (poll_nval_enabled) {
-                close(fds[i].fd);
+                /* Invalidate it behind the scanner's back. */
+                release_fd(fds[i].fd);
+                __real_close(fds[i].fd);
                 fds[i].revents = POLLNVAL;
             } else if (poll_err_enabled) {
                 fds[i].revents = POLLERR;
@@ -93,13 +145,35 @@ int __wrap_socket(int domain, int type, int protocol)
         return -1;
     }
 
-    return __real_socket(domain, type, protocol);
+    int fd = __real_socket(domain, type, protocol);
+
+    if (tracking && fd >= 0 && fd < 65536) {
+        scanner_owns[fd] = 1;
+        live_fds++;
+    }
+
+    return fd;
 }
 
 int __wrap_connect(int sockfd, const struct sockaddr *addr,
                    socklen_t addrlen)
 {
-    if (getsockopt_failure_enabled || poll_nval_enabled ||
+    if (connect_immediate_enabled)
+        return 0;
+
+    if (unreachable_enabled) {
+        /* One connection stays pending, the rest fail at once. */
+        errno = connect_calls++ == 0 ? EINPROGRESS : ENETUNREACH;
+        return -1;
+    }
+
+    if (self_connect_enabled) {
+        /* Force source port == destination port. */
+        CHECK(bind(sockfd, addr, addrlen) == 0);
+        return __real_connect(sockfd, addr, addrlen);
+    }
+
+    if (eintr_forever_enabled || getsockopt_failure_enabled || poll_nval_enabled ||
         poll_err_enabled || poll_hup_enabled || poll_timeout_enabled) {
         errno = EINPROGRESS;
         return -1;
@@ -198,8 +272,8 @@ static int find_closed_range(int open_port, int *start, int *end)
     return -1;
 }
 
-static void capture_scan(struct in_addr target, int start, int end,
-                         char *output, size_t output_size)
+static void capture_scan_batch(struct in_addr target, int start, int end,
+                               int batch, char *output, size_t output_size)
 {
     int pipefd[2];
     CHECK(pipe(pipefd) == 0);
@@ -212,7 +286,13 @@ static void capture_scan(struct in_addr target, int start, int end,
     CHECK(dup2(pipefd[1], STDOUT_FILENO) != -1);
     close(pipefd[1]);
 
-    scan_ports(target, start, end, 2);
+    max_nfds = 0;
+    tracking = 1;
+    scan_status = scan_ports(target, start, end, batch);
+    tracking = 0;
+
+    CHECK(live_fds == 0);
+    CHECK(bad_closes == 0);
 
     fflush(stdout);
 
@@ -242,6 +322,12 @@ static void capture_scan(struct in_addr target, int start, int end,
 
     CHECK(total > 0);
     output[total] = '\0';
+}
+
+static void capture_scan(struct in_addr target, int start, int end,
+                         char *output, size_t output_size)
+{
+    capture_scan_batch(target, start, end, 2, output, output_size);
 }
 
 int main(void)
@@ -415,6 +501,87 @@ int main(void)
     CHECK(strstr(poll_timeout_output, "Closed: 0") != NULL);
     CHECK(strstr(poll_timeout_output, "Filtered: 1") != NULL);
     CHECK(getsockopt_calls == 0);
+
+    char output[OUTPUT_SIZE] = {0};
+    int free_start;
+    int free_end;
+
+    CHECK(find_closed_range(open_port, &free_start, &free_end) == 0);
+
+    /* Self-connect must not be reported as an open port. */
+    self_connect_enabled = 1;
+    capture_scan(target, free_start, free_start, output, sizeof output);
+    self_connect_enabled = 0;
+
+    CHECK(strstr(output, "OPEN") == NULL);
+    CHECK(strstr(output, "Closed: 1") != NULL);
+    CHECK(scan_status == 0);
+
+    /* Immediate connect() success closes its descriptor. */
+    connect_immediate_enabled = 1;
+    capture_scan(target, free_start, free_start, output, sizeof output);
+    connect_immediate_enabled = 0;
+
+    CHECK(strstr(output, "OPEN") != NULL);
+    CHECK(scan_status == 0);
+
+    /* Concurrency limit is respected across batches. */
+    poll_timeout_enabled = 1;
+    capture_scan_batch(target, 1, 5, 2, output, sizeof output);
+    poll_timeout_enabled = 0;
+
+    CHECK(max_nfds == 2);
+    CHECK(strstr(output, "Filtered: 5") != NULL);
+
+    /* The deadline holds even if poll() is interrupted repeatedly. */
+    poll_calls = 0;
+    eintr_forever_enabled = 1;
+    capture_scan(target, free_start, free_start, output, sizeof output);
+    eintr_forever_enabled = 0;
+
+    CHECK(strstr(output, "Filtered: 1") != NULL);
+
+    /* Concurrency above the descriptor limit still scans every port. */
+    struct rlimit saved;
+    CHECK(getrlimit(RLIMIT_NOFILE, &saved) == 0);
+
+    struct rlimit low = saved;
+    low.rlim_cur = 32;
+    CHECK(setrlimit(RLIMIT_NOFILE, &low) == 0);
+
+    capture_scan_batch(target, 1, 200, 4096, output, sizeof output);
+    CHECK(strstr(output, "ERROR") == NULL);
+    CHECK(scan_status == 0);
+
+    poll_timeout_enabled = 1;
+    capture_scan_batch(target, 1, 100, 4096, output, sizeof output);
+    poll_timeout_enabled = 0;
+
+    CHECK(strstr(output, "ERROR") == NULL);
+    CHECK(strstr(output, "Filtered: 100") != NULL);
+
+    /* Immediate failures must not push poll() past the descriptor limit. */
+    unreachable_enabled = 1;
+    poll_timeout_enabled = 1;
+    capture_scan_batch(target, 1, 40, 4096, output, sizeof output);
+    poll_timeout_enabled = 0;
+    unreachable_enabled = 0;
+
+    CHECK(strstr(output, "Filtered: 1") != NULL);
+
+    CHECK(setrlimit(RLIMIT_NOFILE, &saved) == 0);
+
+    /* Incomplete scans and invalid arguments are reported to the caller. */
+    socket_failure_enabled = 1;
+    capture_scan(target, 1, 1, output, sizeof output);
+    socket_failure_enabled = 0;
+    CHECK(scan_status == -1);
+
+    CHECK(scan_ports(target, 1, 1, 0) == -1);
+    CHECK(scan_ports(target, 1, 1, SCANNER_MAX_BATCH + 1) == -1);
+    CHECK(scan_ports(target, 0, 1, 1) == -1);
+    CHECK(scan_ports(target, 1, 65536, 1) == -1);
+    CHECK(scan_ports(target, 2, 1, 1) == -1);
 
     printf("Open and closed port test:\n%s", open_output);
     printf("\nAll-closed port test:\n%s", closed_output);

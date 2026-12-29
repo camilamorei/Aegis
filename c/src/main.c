@@ -5,7 +5,6 @@
 #include <stdio.h>
 
 #define DEFAULT_BATCH 100
-#define MAX_BATCH 4096
 
 int main(int argc, char *argv[])
 {
@@ -29,8 +28,9 @@ int main(int argc, char *argv[])
     if (argc == 4) {
         long value;
 
-        if (parse_number(argv[3], 1, MAX_BATCH, &value) != 0) {
-            fprintf(stderr, "invalid concurrency (1-%d)\n", MAX_BATCH);
+        if (parse_number(argv[3], 1, SCANNER_MAX_BATCH, &value) != 0) {
+            fprintf(stderr, "invalid concurrency (1-%d)\n",
+                    SCANNER_MAX_BATCH);
             return 2;
         }
 
@@ -44,7 +44,5 @@ int main(int argc, char *argv[])
         return 2;
     }
 
-    scan_ports(address, start, end, batch);
-
-    return 0;
+    return scan_ports(address, start, end, batch) == 0 ? 0 : 1;
 }
