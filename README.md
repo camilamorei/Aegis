@@ -2,6 +2,8 @@
 
 ![AEGIS - Network reconnaissance](assets/aegis-banner.webp)
 
+![tests](https://github.com/camilamorei/aegis/actions/workflows/tests.yml/badge.svg)
+
 **A modular network reconnaissance tool written in Python, built for learning.**
 
 Aegis discovers hosts, scans TCP ports, identifies services and enumerates DNS records and subdomains. It is an educational project to study how these techniques work under the hood.
