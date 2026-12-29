@@ -44,5 +44,13 @@ int main(int argc, char *argv[])
         return 2;
     }
 
-    return scan_ports(address, start, end, batch) == 0 ? 0 : 1;
+    int status = scan_ports(address, start, end, batch) == 0 ? 0 : 1;
+
+    /* Buffered output can fail late, so flush before reporting success. */
+    if (fflush(stdout) == EOF || ferror(stdout)) {
+        fprintf(stderr, "error: failed to write output\n");
+        return 1;
+    }
+
+    return status;
 }
