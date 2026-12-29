@@ -31,6 +31,24 @@ def positive_integer(value):
     return number
 
 
+def parse_ports(value):
+    """Accept a single port (22) or a range (1-1000)."""
+    try:
+        numbers = [int(part) for part in value.split("-")]
+    except ValueError:
+        numbers = []
+
+    if len(numbers) == 1:
+        return numbers[0], numbers[0]
+
+    if len(numbers) == 2:
+        return numbers[0], numbers[1]
+
+    raise ValueError(
+        f"Invalid ports '{value}'. Use PORT or START-END."
+    )
+
+
 def add_output_arguments(command_parser):
     command_parser.add_argument(
         "--output",
@@ -110,7 +128,7 @@ def main():
     scan_parser.add_argument(
         "--ports",
         default="1-1000",
-        help="Port range (default: 1-1000)"
+        help="Port or range: 22 or 1-1000 (default: 1-1000)"
     )
 
     scan_parser.add_argument(
@@ -189,7 +207,7 @@ def main():
 
     elif args.command == "scan":
         try:
-            start, end = map(int, args.ports.split("-"))
+            start, end = parse_ports(args.ports)
 
             print("\n[AEGIS] TCP Port Scanner")
             print(f"Target: {args.target}")

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from aegis.main import main
+from aegis.main import main, parse_ports
 from aegis.scanner.tcp_scanner import (
     grab_banner,
     identify_service,
@@ -169,3 +169,17 @@ def test_cli_exports_hidden_rows(
     )
 
     assert len(mock_export.call_args.kwargs["results"]) == 5
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("22", (22, 22)), ("1-1000", (1, 1000)), ("80-80", (80, 80))],
+)
+def test_parse_ports(value, expected):
+    assert parse_ports(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", "abc", "1-", "-5", "1-2-3", "22,80"])
+def test_parse_ports_rejects_bad_format(value):
+    with pytest.raises(ValueError, match="Use PORT or START-END"):
+        parse_ports(value)

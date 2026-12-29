@@ -61,7 +61,7 @@ class TestCLIErrorHandling(unittest.TestCase):
                     main()
 
         self.assertEqual(error.exception.code, 2)
-        self.assertIn("invalid literal", stderr.getvalue())
+        self.assertIn("Use PORT or START-END", stderr.getvalue())
 
     @patch(
         "aegis.main.scan_ports",
