@@ -16,7 +16,8 @@ build/
 dist/
 
 # Generated reports
-reports/
+/reports/
+/python/reports/
 
 # IDE and editor
 .idea/
