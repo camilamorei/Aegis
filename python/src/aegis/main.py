@@ -113,6 +113,12 @@ def main():
         help="Port range (default: 1-1000)"
     )
 
+    scan_parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Also list closed and filtered ports"
+    )
+
     add_output_arguments(scan_parser)
 
     dns_parser = subparsers.add_parser(
@@ -199,25 +205,34 @@ def main():
 
             elapsed = time.perf_counter() - start_time
 
-            print(
-                f"{'PORT':<12}"
-                f"{'STATE':<10}"
-                f"{'SERVICE':<12}"
-                f"{'VERSION':<35}"
-                f"BANNER"
-            )
+            # A single port is always listed, whatever its state.
+            shown = [
+                result for result in results
+                if args.all
+                or len(results) == 1
+                or result["state"] in {"OPEN", "ERROR"}
+            ]
 
-            for result in results:
+            if shown:
                 print(
-                    f"{result['port']}/tcp".ljust(12)
-                    + f"{result['state']:<10}"
-                    + f"{result['service']:<12}"
-                    + f"{result['version']:<35}"
-                    + result["banner"]
+                    f"{'PORT':<12}"
+                    f"{'STATE':<10}"
+                    f"{'SERVICE':<12}"
+                    f"{'VERSION':<35}"
+                    f"BANNER"
                 )
 
-                if result.get("certificate"):
-                    print(f"{'':<12}TLS: {result['certificate']}")
+                for result in shown:
+                    print(
+                        f"{result['port']}/tcp".ljust(12)
+                        + f"{result['state']:<10}"
+                        + f"{result['service']:<12}"
+                        + f"{result['version']:<35}"
+                        + result["banner"]
+                    )
+
+                    if result.get("certificate"):
+                        print(f"{'':<12}TLS: {result['certificate']}")
 
             states = Counter(result["state"] for result in results)
 
@@ -227,6 +242,9 @@ def main():
                 f"{states['FILTERED']} filtered, "
                 f"{states['ERROR']} error(s)."
             )
+
+            if len(shown) < len(results):
+                print("[AEGIS] Use --all to list closed and filtered ports.")
             print(f"[AEGIS] Scan completed in {elapsed:.2f} seconds.")
 
             export_reports(

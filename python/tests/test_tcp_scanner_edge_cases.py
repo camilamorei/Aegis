@@ -96,9 +96,7 @@ def test_scan_ports_rejects_ipv6():
         scan_ports("::1", 1, 80)
 
 
-@patch("aegis.main.scan_ports")
-def test_cli_summary_counts_each_state(mock_scan, monkeypatch, capsys):
-    states = ["OPEN", "CLOSED", "CLOSED", "FILTERED", "ERROR"]
+def run_scan_cli(mock_scan, monkeypatch, capsys, states, *extra):
     mock_scan.return_value = [
         {
             "port": port,
@@ -112,10 +110,62 @@ def test_cli_summary_counts_each_state(mock_scan, monkeypatch, capsys):
     monkeypatch.setattr(
         sys,
         "argv",
-        ["aegis", "scan", "--target", "127.0.0.1", "--ports", "1-5"],
+        ["aegis", "scan", "--target", "127.0.0.1", "--ports", "1-5", *extra],
     )
 
     main()
 
-    output = capsys.readouterr().out
+    return capsys.readouterr().out
+
+
+MIXED_STATES = ["OPEN", "CLOSED", "CLOSED", "FILTERED", "ERROR"]
+
+
+@patch("aegis.main.scan_ports")
+def test_cli_summary_counts_each_state(mock_scan, monkeypatch, capsys):
+    output = run_scan_cli(mock_scan, monkeypatch, capsys, MIXED_STATES)
+
     assert "1 open, 2 closed, 1 filtered, 1 error(s)." in output
+
+
+@patch("aegis.main.scan_ports")
+def test_cli_hides_closed_and_filtered_rows(mock_scan, monkeypatch, capsys):
+    output = run_scan_cli(mock_scan, monkeypatch, capsys, MIXED_STATES)
+
+    assert "1/tcp" in output
+    assert "5/tcp" in output
+    assert "2/tcp" not in output
+    assert "4/tcp" not in output
+    assert "Use --all" in output
+
+
+@patch("aegis.main.scan_ports")
+def test_cli_all_lists_every_row(mock_scan, monkeypatch, capsys):
+    output = run_scan_cli(
+        mock_scan, monkeypatch, capsys, MIXED_STATES, "--all"
+    )
+
+    for port in range(1, 6):
+        assert f"{port}/tcp" in output
+
+    assert "Use --all" not in output
+
+
+@patch("aegis.main.scan_ports")
+def test_cli_lists_a_single_closed_port(mock_scan, monkeypatch, capsys):
+    output = run_scan_cli(mock_scan, monkeypatch, capsys, ["CLOSED"])
+
+    assert "1/tcp" in output
+    assert "Use --all" not in output
+
+
+@patch("aegis.main.export_json")
+@patch("aegis.main.scan_ports")
+def test_cli_exports_hidden_rows(
+    mock_scan, mock_export, monkeypatch, capsys
+):
+    run_scan_cli(
+        mock_scan, monkeypatch, capsys, MIXED_STATES, "--output", "out.json"
+    )
+
+    assert len(mock_export.call_args.kwargs["results"]) == 5
