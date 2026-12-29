@@ -6,12 +6,20 @@
 
 int parse_number(const char *str, long min, long max, long *result)
 {
-    char *endptr;
+    if (str == NULL || result == NULL || min > max || *str == '\0')
+        return -1;
+
+    /* Accept decimal digits only. */
+    for (const char *p = str; *p != '\0'; p++) {
+        if (*p < '0' || *p > '9')
+            return -1;
+    }
 
     errno = 0;
+    char *endptr;
     long value = strtol(str, &endptr, 10);
 
-    if (errno == ERANGE || str == endptr || *endptr != '\0')
+    if (errno == ERANGE || *endptr != '\0')
         return -1;
 
     if (value < min || value > max)
@@ -23,9 +31,16 @@ int parse_number(const char *str, long min, long max, long *result)
 
 int parse_range(const char *str, int *start, int *end)
 {
+    if (str == NULL || start == NULL || end == NULL)
+        return -1;
+
     char *separator = strchr(str, '-');
 
     if (separator == NULL || separator == str || separator[1] == '\0')
+        return -1;
+
+    /* Reject ranges containing more than one separator. */
+    if (strchr(separator + 1, '-') != NULL)
         return -1;
 
     size_t first_len = (size_t)(separator - str);
