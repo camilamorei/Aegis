@@ -26,6 +26,7 @@ Aegis discovers hosts, scans TCP ports, identifies services and analyzes network
 | `email` | Checks SPF and DMARC email security records |
 | `subdomains` | Concurrent subdomain enumeration, with custom wordlists |
 | `recon` | Combines DNS, subdomain, HTTP, TLS and email security reconnaissance |
+| `tui` | Opens a colored terminal dashboard for the commands above |
 
 Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others.
 
@@ -37,17 +38,38 @@ Results can be exported to JSON and HTML.
 
 ## Getting Started
 
-Requirements: Linux, Python 3.11+ and the `ping` command.
+Aegis runs on Linux and Windows and needs Python 3.11 or newer. Git is not required to install it.
+
+### Windows
+
+Install Python from [python.org](https://www.python.org/downloads/) (check **Add python.exe to PATH** if the option appears). Then run in PowerShell:
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath
+py -m pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
+```
+
+Close PowerShell, open it again and check the installation:
+
+```powershell
+aegis --version
+```
+
+### Linux
+
+Install `pipx` with your package manager, then run:
 
 ```bash
-git clone https://github.com/camilamorei/aegis.git
-cd aegis/python
-
-python -m venv .venv
-source .venv/bin/activate        # Fish: source .venv/bin/activate.fish
-
-python -m pip install -e .
+pipx ensurepath
+pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
 ```
+
+Open a new terminal afterwards. Host discovery also needs the `ping` command.
+
+### Updating
+
+Run the install command again with `--force`.
 
 ## Usage
 
@@ -58,8 +80,10 @@ aegis --help
 # Host discovery
 aegis discover --target 192.168.1.0/24
 
-# Port scan
-aegis scan --target 127.0.0.1 --ports 1-1024
+# Port scan (default range: 1-1000)
+aegis scan --target 127.0.0.1
+aegis scan --target 127.0.0.1 --ports 22
+aegis scan --target 127.0.0.1 --ports 1-1024 --all
 
 # DNS records
 aegis dns --domain example.com
@@ -76,11 +100,14 @@ aegis tls --target example.com
 # Email security (SPF and DMARC)
 aegis email --domain example.com
 
-# Terminal dashboard
+# Terminal dashboard (Ctrl+Q to quit)
 aegis tui
 
 # Subdomains
-aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
+aegis subdomains --domain example.com
+
+# Subdomains with a custom wordlist (from the repository root)
+aegis subdomains --domain example.com --wordlist wordlists/basic.txt --workers 10
 
 # Combined domain reconnaissance
 aegis recon --target example.com
@@ -115,7 +142,7 @@ The command does not perform automatic TCP port scanning. Use `scan` separately 
 
 ### Exporting Reports
 
-All nine commands accept `--output` (JSON) and `--html` (HTML):
+All commands except `tui` accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
 # Individual scan reports
@@ -139,10 +166,12 @@ aegis/
 │   │   ├── scanner/
 │   │   ├── services/
 │   │   ├── main.py
-│   │   └── recon.py
+│   │   ├── recon.py
+│   │   └── tui.py
 │   ├── tests/
 │   ├── benchmarks/
 │   └── pyproject.toml
+├── c/                  # TCP port scanner written in C (Linux)
 ├── wordlists/
 ├── .github/
 │   └── workflows/
@@ -153,9 +182,11 @@ aegis/
 
 ## Development
 
-From the `python/` directory:
-
 ```bash
+git clone https://github.com/camilamorei/Aegis.git
+cd Aegis/python
+python -m venv .venv
+source .venv/bin/activate        # Fish: source .venv/bin/activate.fish
 python -m pip install -e ".[dev]"
 python -m pytest
 ```
@@ -173,7 +204,9 @@ python -m pytest
 - [x] JSON and HTML reports
 - [x] Automated tests
 - [ ] Expanded protocol detection
-- [ ] C implementation (connection handling, scanning, memory management)
+- [x] Windows support
+- [x] Terminal dashboard
+- [x] TCP port scanner in C
 - [ ] Cross-language integration
 
 ## License
