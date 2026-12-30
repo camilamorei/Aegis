@@ -1,18 +1,34 @@
 import ipaddress
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+
+IS_WINDOWS = sys.platform == "win32"
+
+
+def ping_command(ip: str) -> list[str]:
+    if IS_WINDOWS:
+        # -n is the echo count and -w the timeout in milliseconds.
+        return ["ping", "-n", "1", "-w", "1000", ip]
+
+    return ["ping", "-n", "-c", "1", "-W", "1", ip]
 
 
 def is_host_alive(ip: str) -> bool:
     try:
         result = subprocess.run(
-            ["ping", "-n", "-c", "1", "-W", "1", str(ip)],
+            ping_command(str(ip)),
             capture_output=True,
             timeout=2,
             check=False
         )
 
-        return result.returncode == 0
+        if result.returncode != 0:
+            return False
+
+        # Windows also exits with 0 for "Destination host unreachable".
+        return not IS_WINDOWS or b"TTL=" in result.stdout.upper()
 
     except subprocess.TimeoutExpired:
         return False

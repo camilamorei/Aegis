@@ -4,6 +4,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import sys
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -36,8 +37,22 @@ MYSQL_PORTS = {3306}
 POSTGRESQL_PORTS = {5432}
 MEMCACHED_PORTS = {11211}
 
+# Windows sockets use their own codes; the numbers do not clash with errno.
+REFUSED_ERRORS = {errno.ECONNREFUSED, 10061}  # WSAECONNREFUSED
+NOT_CONNECTED_ERRORS = {errno.ENOTCONN, 10057}  # WSAENOTCONN
+
 # connect_ex() reports an expired socket timeout as EAGAIN/EWOULDBLOCK.
-TIMEOUT_ERRORS = {errno.ETIMEDOUT, errno.EAGAIN, errno.EWOULDBLOCK}
+TIMEOUT_ERRORS = {
+    errno.ETIMEDOUT,
+    errno.EAGAIN,
+    errno.EWOULDBLOCK,
+    10035,  # WSAEWOULDBLOCK
+    10060,  # WSAETIMEDOUT
+}
+
+# Windows retries a refused connection for about two seconds before failing,
+# so a shorter timeout would report closed ports as filtered.
+DEFAULT_TIMEOUT = 3.0 if sys.platform == "win32" else 1.0
 
 
 def parse_mysql_handshake(data: bytes) -> str:
@@ -497,7 +512,7 @@ def classify_error(code: int | None) -> str:
     if code == 0:
         return "OPEN"
 
-    if code == errno.ECONNREFUSED:
+    if code in REFUSED_ERRORS:
         return "CLOSED"
 
     if code in TIMEOUT_ERRORS:
@@ -516,7 +531,7 @@ def is_self_connection(sock: socket.socket) -> bool:
 
     except OSError as error:
         # The peer already reset the connection: the port did accept it.
-        if error.errno == errno.ENOTCONN:
+        if error.errno in NOT_CONNECTED_ERRORS:
             return False
 
         raise
@@ -525,7 +540,7 @@ def is_self_connection(sock: socket.socket) -> bool:
 def get_port_state(
     target: str,
     port: int,
-    timeout: float = 1.0
+    timeout: float = DEFAULT_TIMEOUT
 ) -> str:
     """Connect once and return OPEN, CLOSED, FILTERED or ERROR."""
     try:
@@ -553,7 +568,7 @@ def get_port_state(
 def check_port(
     target: str,
     port: int,
-    timeout: float = 1.0
+    timeout: float = DEFAULT_TIMEOUT
 ) -> bool:
 
     return get_port_state(target, port, timeout) == "OPEN"
@@ -563,7 +578,7 @@ def scan_ports(
     target: str,
     start_port: int,
     end_port: int,
-    timeout: float = 1.0,
+    timeout: float = DEFAULT_TIMEOUT,
     workers: int = 100
 ) -> list[dict]:
 

@@ -89,6 +89,10 @@ def export_reports(args, module, target, results):
 
 
 def main():
+    # A Windows console or pipe may not encode every character of a banner.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+
     parser = argparse.ArgumentParser(
         prog="aegis",
         description="Advanced Network Reconnaissance Framework",

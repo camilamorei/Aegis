@@ -1,6 +1,7 @@
 
 import errno
 import socket
+import sys
 import threading
 import unittest
 
@@ -134,6 +135,7 @@ class TestCheckPort(unittest.TestCase):
         self.assertFalse(check_port("127.0.0.1", 8080))
 
 
+@unittest.skipUnless(sys.platform == "linux", "forces a Linux behaviour")
 class TestSelfConnect(unittest.TestCase):
 
     def test_self_connect_is_reported_as_closed(self):
@@ -220,6 +222,9 @@ class TestGetPortState(unittest.TestCase):
             (errno.EAGAIN, "FILTERED"),
             (errno.EHOSTUNREACH, "ERROR"),
             (errno.ENETUNREACH, "ERROR"),
+            (10061, "CLOSED"),
+            (10035, "FILTERED"),
+            (10060, "FILTERED"),
         ]
 
         for code, state in cases:

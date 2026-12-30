@@ -9,7 +9,7 @@ from aegis.discovery import host_discovery
 class TestIsHostAlive:
     def test_returns_true_when_ping_succeeds(self, monkeypatch):
         def mock_run(*args, **kwargs):
-            return SimpleNamespace(returncode=0)
+            return SimpleNamespace(returncode=0, stdout=b"TTL=64")
 
         monkeypatch.setattr(
             host_discovery.subprocess,
@@ -42,6 +42,34 @@ class TestIsHostAlive:
         )
 
         assert host_discovery.is_host_alive("192.0.2.1") is False
+
+
+class TestWindowsPing:
+    def test_uses_windows_options(self, monkeypatch):
+        monkeypatch.setattr(host_discovery, "IS_WINDOWS", True)
+
+        assert host_discovery.ping_command("192.0.2.1") == [
+            "ping", "-n", "1", "-w", "1000", "192.0.2.1"
+        ]
+
+    @pytest.mark.parametrize(
+        ("output", "alive"),
+        [
+            (b"Reply from 192.0.2.1: bytes=32 time=1ms TTL=64", True),
+            (b"Reply from 192.0.2.9: Destination host unreachable.", False),
+        ],
+    )
+    def test_requires_a_real_reply(self, monkeypatch, output, alive):
+        monkeypatch.setattr(host_discovery, "IS_WINDOWS", True)
+        monkeypatch.setattr(
+            host_discovery.subprocess,
+            "run",
+            lambda *args, **kwargs: SimpleNamespace(
+                returncode=0, stdout=output
+            ),
+        )
+
+        assert host_discovery.is_host_alive("192.0.2.1") is alive
 
 
 class TestDiscoverHosts:
