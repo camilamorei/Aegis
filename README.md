@@ -57,11 +57,14 @@ aegis reverse --target 8.8.8.8
 # HTTP security headers
 aegis http --url https://example.com
 
+# TLS and certificate
+aegis tls --target example.com
+
 # Subdomains
 aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
 ```
 
-The six commands accept `--output` (JSON) and `--html` (HTML):
+The seven commands accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
 aegis scan --target 127.0.0.1 --output scan.json --html scan.html

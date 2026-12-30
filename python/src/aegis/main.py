@@ -7,6 +7,7 @@ from collections import Counter
 
 from aegis.discovery.host_discovery import discover_hosts
 from aegis.services.http_headers import analyze_http
+from aegis.services.tls_analyzer import analyze_tls
 from aegis.scanner.tcp_scanner import scan_ports
 from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.reverse import reverse_lookup
@@ -180,6 +181,26 @@ def main():
     )
 
     add_output_arguments(http_parser)
+
+    tls_parser = subparsers.add_parser(
+        "tls",
+        help="Analyze TLS and the server certificate"
+    )
+
+    tls_parser.add_argument(
+        "--target",
+        required=True,
+        help="Target hostname or IP address"
+    )
+
+    tls_parser.add_argument(
+        "--port",
+        type=int,
+        default=443,
+        help="TLS port (default: 443)"
+    )
+
+    add_output_arguments(tls_parser)
 
     subdomains_parser = subparsers.add_parser(
         "subdomains",
@@ -403,6 +424,30 @@ def main():
                 args,
                 "http",
                 args.url,
+                results,
+            )
+
+        except ValueError as error:
+            parser.error(str(error))
+
+        except RuntimeError as error:
+            print(f"[AEGIS] {error}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "tls":
+        print("\n[AEGIS] TLS Analysis")
+        print(f"Target: {args.target}:{args.port}\n")
+
+        try:
+            results = analyze_tls(args.target, args.port)
+
+            for result in results:
+                print(f"{result['field']:<12}{result['value'][:200]}")
+
+            export_reports(
+                args,
+                "tls",
+                args.target,
                 results,
             )
 
