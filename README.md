@@ -54,11 +54,14 @@ aegis dns --domain example.com
 # Reverse DNS (PTR records)
 aegis reverse --target 8.8.8.8
 
+# HTTP security headers
+aegis http --url https://example.com
+
 # Subdomains
 aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
 ```
 
-The five commands accept `--output` (JSON) and `--html` (HTML):
+The six commands accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
 aegis scan --target 127.0.0.1 --output scan.json --html scan.html

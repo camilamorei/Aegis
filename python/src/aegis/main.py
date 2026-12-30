@@ -6,6 +6,7 @@ import time
 from collections import Counter
 
 from aegis.discovery.host_discovery import discover_hosts
+from aegis.services.http_headers import analyze_http
 from aegis.scanner.tcp_scanner import scan_ports
 from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.reverse import reverse_lookup
@@ -166,6 +167,19 @@ def main():
     )
 
     add_output_arguments(reverse_parser)
+
+    http_parser = subparsers.add_parser(
+        "http",
+        help="Analyze HTTP security headers"
+    )
+
+    http_parser.add_argument(
+        "--url",
+        required=True,
+        help="Target URL (http:// or https://)"
+    )
+
+    add_output_arguments(http_parser)
 
     subdomains_parser = subparsers.add_parser(
         "subdomains",
@@ -353,6 +367,42 @@ def main():
                 args,
                 "reverse",
                 args.target,
+                results,
+            )
+
+        except ValueError as error:
+            parser.error(str(error))
+
+        except RuntimeError as error:
+            print(f"[AEGIS] {error}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "http":
+        print("\n[AEGIS] HTTP Header Analysis")
+        print(f"Target: {args.url}\n")
+
+        try:
+            results = analyze_http(args.url)
+
+            print(f"{'HEADER':<28}{'STATUS':<10}VALUE")
+
+            for result in results:
+                print(
+                    f"{result['header']:<28}"
+                    f"{result['status']:<10}"
+                    f"{result['value'][:100]}"
+                )
+
+            missing = sum(
+                result["status"] == "MISSING" for result in results
+            )
+
+            print(f"\n[AEGIS] {missing} security header(s) missing.")
+
+            export_reports(
+                args,
+                "http",
+                args.url,
                 results,
             )
 
