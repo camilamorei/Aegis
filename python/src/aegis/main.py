@@ -1,5 +1,6 @@
 
 import argparse
+import sys
 import time
 
 from collections import Counter
@@ -7,6 +8,7 @@ from collections import Counter
 from aegis.discovery.host_discovery import discover_hosts
 from aegis.scanner.tcp_scanner import scan_ports
 from aegis.dns.enumeration import enumerate_dns
+from aegis.dns.reverse import reverse_lookup
 from aegis.dns.subdomain_enum import (
     enumerate_subdomains,
     load_wordlist,
@@ -151,6 +153,19 @@ def main():
     )
 
     add_output_arguments(dns_parser)
+
+    reverse_parser = subparsers.add_parser(
+        "reverse",
+        help="Look up the hostnames of an IP address"
+    )
+
+    reverse_parser.add_argument(
+        "--target",
+        required=True,
+        help="Target IPv4 or IPv6 address"
+    )
+
+    add_output_arguments(reverse_parser)
 
     subdomains_parser = subparsers.add_parser(
         "subdomains",
@@ -316,6 +331,37 @@ def main():
 
         except ValueError as error:
             parser.error(str(error))
+
+    elif args.command == "reverse":
+        print("\n[AEGIS] Reverse DNS Lookup")
+        print(f"Target: {args.target}\n")
+
+        try:
+            hostnames = reverse_lookup(args.target)
+
+            for hostname in hostnames:
+                print(f"[+] {hostname}")
+
+            print(f"\n[AEGIS] {len(hostnames)} PTR record(s) found.")
+
+            results = [
+                {"ip": args.target, "hostname": hostname}
+                for hostname in hostnames
+            ]
+
+            export_reports(
+                args,
+                "reverse",
+                args.target,
+                results,
+            )
+
+        except ValueError as error:
+            parser.error(str(error))
+
+        except RuntimeError as error:
+            print(f"[AEGIS] {error}", file=sys.stderr)
+            sys.exit(1)
 
     elif args.command == "subdomains":
         print("\n[AEGIS] Subdomain Enumeration")

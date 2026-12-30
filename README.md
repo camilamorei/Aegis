@@ -51,11 +51,14 @@ aegis scan --target 127.0.0.1 --ports 1-1024
 # DNS records
 aegis dns --domain example.com
 
+# Reverse DNS (PTR records)
+aegis reverse --target 8.8.8.8
+
 # Subdomains
 aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
 ```
 
-The four commands accept `--output` (JSON) and `--html` (HTML):
+The five commands accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
 aegis scan --target 127.0.0.1 --output scan.json --html scan.html
