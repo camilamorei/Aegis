@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
+    DEFAULT_TIMEOUT,
     identify_service,
     extract_version,
     check_port,
@@ -117,7 +118,7 @@ class TestCheckPort(unittest.TestCase):
         result = check_port("127.0.0.1", 8080)
 
         self.assertTrue(result)
-        mock_socket.settimeout.assert_called_once_with(1.0)
+        mock_socket.settimeout.assert_called_once_with(DEFAULT_TIMEOUT)
         mock_socket.connect_ex.assert_called_once_with(("127.0.0.1", 8080))
 
     @patch("aegis.scanner.tcp_scanner.socket.socket")
