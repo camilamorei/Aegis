@@ -1,6 +1,6 @@
-
 import errno
 import ipaddress
+import math
 import re
 import socket
 import ssl
@@ -157,6 +157,40 @@ def parse_postgresql_response(data: bytes) -> str:
     return "No banner available"
 
 
+
+def receive_response(
+    sock: socket.socket,
+    timeout: float,
+    max_bytes: int = 4096,
+    quiet_timeout: float = 0.15,
+    terminator: bytes | None = None
+) -> bytes:
+    """Read a bounded response, allowing briefly for fragmented TCP data."""
+    response = bytearray()
+
+    try:
+        while len(response) < max_bytes:
+            try:
+                chunk = sock.recv(min(1024, max_bytes - len(response)))
+            except socket.timeout:
+                break
+
+            if not chunk:
+                break
+
+            response.extend(chunk)
+
+            if terminator and response.endswith(terminator):
+                break
+
+            if len(response) == len(chunk):
+                sock.settimeout(min(timeout, quiet_timeout))
+
+        return bytes(response)
+    finally:
+        sock.settimeout(timeout)
+
+
 def send_probe(
     target: str,
     port: int,
@@ -171,7 +205,7 @@ def send_probe(
         ) as sock:
             sock.settimeout(timeout)
             sock.sendall(payload)
-            return sock.recv(4096)
+            return receive_response(sock, timeout)
 
     except OSError:
         return b""
@@ -316,7 +350,7 @@ def grab_banner(
                     build_postgresql_startup_message()
                 )
 
-                response = sock.recv(4096)
+                response = receive_response(sock, timeout)
 
                 if not response:
                     return "No banner available"
@@ -329,7 +363,7 @@ def grab_banner(
                     b"*1\r\n$4\r\nPING\r\n"
                 )
 
-                response = sock.recv(4096)
+                response = receive_response(sock, timeout, terminator=bytes((13, 10)))
 
                 if not response:
                     return "No banner available"
@@ -342,7 +376,7 @@ def grab_banner(
             # Memcached: responde ao comando version.
             if port in MEMCACHED_PORTS:
                 sock.sendall(b"version\r\n")
-                response = sock.recv(4096)
+                response = receive_response(sock, timeout)
 
                 if not response:
                     return "No banner available"
@@ -354,7 +388,7 @@ def grab_banner(
 
             # MySQL: o servidor envia o handshake primeiro.
             if port in MYSQL_PORTS:
-                response = sock.recv(4096)
+                response = receive_response(sock, timeout)
 
                 if not response:
                     return "No banner available"
@@ -364,7 +398,7 @@ def grab_banner(
             # Outros serviços que enviam banner espontaneamente.
             if port not in HTTP_PORTS:
                 try:
-                    banner = sock.recv(4096)
+                    banner = receive_response(sock, timeout)
 
                     if banner:
                         mysql_banner = parse_mysql_handshake(banner)
@@ -600,48 +634,68 @@ def scan_ports(
     if start_port > end_port:
         raise ValueError("Start port cannot exceed end port.")
 
-    if not 1 <= workers <= 200:
-        raise ValueError("Workers must be between 1 and 200.")
+    if (
+        isinstance(workers, bool)
+        or not isinstance(workers, int)
+        or not 1 <= workers <= 200
+    ):
+        raise ValueError("Workers must be an integer between 1 and 200.")
 
-    if timeout <= 0:
-        raise ValueError("Timeout must be greater than zero.")
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not math.isfinite(timeout)
+        or timeout <= 0
+    ):
+        raise ValueError("Timeout must be a finite number greater than zero.")
 
     def inspect_port(port: int) -> dict:
-        state = get_port_state(target, port, timeout)
+        try:
+            state = get_port_state(target, port, timeout)
 
-        if state != "OPEN":
+            if state != "OPEN":
+                return {
+                    "port": port,
+                    "state": state,
+                    "service": "UNKNOWN",
+                    "version": "Unknown",
+                    "banner": "No banner available"
+                }
+
+            banner = grab_banner(target, port, timeout)
+            service = identify_service(port, banner)
+
+            first_line = (
+                banner.splitlines()[0]
+                if banner != "No banner available"
+                else banner
+            )
+
+            result = {
+                "port": port,
+                "state": "OPEN",
+                "service": service,
+                "version": extract_version(service, banner),
+                "banner": first_line[:150]
+            }
+
+            if port in HTTPS_PORTS:
+                certificate = get_tls_certificate(target, port, timeout)
+
+                if certificate:
+                    result["certificate"] = certificate
+
+            return result
+
+        except Exception:
+            # One unexpected socket/protocol failure must not cancel the scan.
             return {
                 "port": port,
-                "state": state,
+                "state": "ERROR",
                 "service": "UNKNOWN",
                 "version": "Unknown",
                 "banner": "No banner available"
             }
-
-        banner = grab_banner(target, port, timeout)
-        service = identify_service(port, banner)
-
-        first_line = (
-            banner.splitlines()[0]
-            if banner != "No banner available"
-            else banner
-        )
-
-        result = {
-            "port": port,
-            "state": "OPEN",
-            "service": service,
-            "version": extract_version(service, banner),
-            "banner": first_line[:150]
-        }
-
-        if port in HTTPS_PORTS:
-            certificate = get_tls_certificate(target, port, timeout)
-
-            if certificate:
-                result["certificate"] = certificate
-
-        return result
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
         ports = range(start_port, end_port + 1)
