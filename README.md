@@ -1,3 +1,5 @@
+
+
 # AEGIS
 
 ![AEGIS - Network reconnaissance](assets/aegis-banner.webp)
@@ -6,7 +8,7 @@
 
 **A modular network reconnaissance tool written in Python, built for learning.**
 
-Aegis discovers hosts, scans TCP ports, identifies services and enumerates DNS records and subdomains. It is an educational project to study how these techniques work under the hood.
+Aegis discovers hosts, scans TCP ports, identifies services and analyzes network security configurations through DNS, HTTP, TLS and email security checks. It is an educational project to study how these techniques work under the hood.
 
 > [!WARNING]
 > Only scan systems and networks you own or have explicit permission to test.
@@ -16,11 +18,22 @@ Aegis discovers hosts, scans TCP ports, identifies services and enumerates DNS r
 | Command | What it does |
 |---|---|
 | `discover` | Finds live hosts with ping (single IPv4 or up to a /24) |
-| `scan` | Concurrent TCP port scan with banner grabbing |
+| `scan` | Concurrent TCP port scan with banner grabbing and service identification |
 | `dns` | Queries A, AAAA, MX, NS, TXT and CNAME records |
+| `reverse` | Performs reverse DNS lookups (PTR records) |
+| `http` | Analyzes HTTP security headers |
+| `tls` | Analyzes TLS connections and server certificates |
+| `email` | Checks SPF and DMARC email security records |
 | `subdomains` | Concurrent subdomain enumeration, with custom wordlists |
+| `recon` | Combines DNS, subdomain, HTTP, TLS and email security reconnaissance |
 
-Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others. HTTPS scans also report the TLS certificate (subject, issuer, expiry and trust). Results can be exported to JSON and HTML.
+Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others.
+
+HTTPS analysis also reports TLS certificate information, including subject, issuer, expiration and trust status.
+
+The `recon` command combines existing reconnaissance modules into a single workflow. Each module runs independently, so a failure in one stage does not prevent the remaining stages from executing.
+
+Results can be exported to JSON and HTML.
 
 ## Getting Started
 
@@ -60,30 +73,79 @@ aegis http --url https://example.com
 # TLS and certificate
 aegis tls --target example.com
 
+# Email security (SPF and DMARC)
+aegis email --domain example.com
+
 # Subdomains
 aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
+
+# Combined domain reconnaissance
+aegis recon --target example.com
 ```
 
-The seven commands accept `--output` (JSON) and `--html` (HTML):
+### Combined Reconnaissance
+
+The `recon` command runs five reconnaissance modules:
+
+1. DNS enumeration
+2. Subdomain enumeration
+3. HTTP security header analysis
+4. TLS and certificate analysis
+5. SPF and DMARC checks
+
+It accepts a domain or an HTTP/HTTPS URL:
 
 ```bash
+aegis recon --target example.com
+aegis recon --target https://example.com
+```
+
+Custom wordlists and worker counts are optional:
+
+```bash
+aegis recon --target example.com --wordlist ../wordlists/basic.txt --workers 10
+```
+
+Each module executes independently. If one module fails, the remaining modules continue running.
+
+The command does not perform automatic TCP port scanning. Use `scan` separately when port scanning is required.
+
+### Exporting Reports
+
+All nine commands accept `--output` (JSON) and `--html` (HTML):
+
+```bash
+# Individual scan reports
 aegis scan --target 127.0.0.1 --output scan.json --html scan.html
+
+# Combined reconnaissance reports
+aegis recon --target example.com --output recon.json --html recon.html
 ```
 
 ## Project Structure
 
 ```text
 aegis/
+├── assets/
+│   └── aegis-banner.webp
 ├── python/
 │   ├── src/aegis/
 │   │   ├── discovery/
 │   │   ├── dns/
 │   │   ├── reports/
-│   │   └── scanner/
+│   │   ├── scanner/
+│   │   ├── services/
+│   │   ├── main.py
+│   │   └── recon.py
 │   ├── tests/
 │   ├── benchmarks/
 │   └── pyproject.toml
-└── wordlists/
+├── wordlists/
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+├── LICENSE
+└── README.md
 ```
 
 ## Development
@@ -101,6 +163,10 @@ python -m pytest
 - [x] Banner grabbing and service identification
 - [x] MySQL, PostgreSQL and Redis recognition
 - [x] DNS and subdomain enumeration
+- [x] HTTP security header analysis
+- [x] TLS and certificate analysis
+- [x] SPF and DMARC email security checks
+- [x] Combined domain reconnaissance
 - [x] JSON and HTML reports
 - [x] Automated tests
 - [ ] Expanded protocol detection

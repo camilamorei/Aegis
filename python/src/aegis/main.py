@@ -1,4 +1,3 @@
-
 import argparse
 import sys
 import time
@@ -11,10 +10,12 @@ from aegis.services.tls_analyzer import analyze_tls
 from aegis.scanner.tcp_scanner import scan_ports
 from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.reverse import reverse_lookup
+from aegis.dns.email_security import analyze_email_security
 from aegis.dns.subdomain_enum import (
     enumerate_subdomains,
     load_wordlist,
 )
+from aegis.recon import run_recon
 from aegis.reports.json_report import export_json
 from aegis.reports.html_report import export_html
 
@@ -202,6 +203,19 @@ def main():
 
     add_output_arguments(tls_parser)
 
+    email_parser = subparsers.add_parser(
+        "email",
+        help="Check SPF and DMARC records"
+    )
+
+    email_parser.add_argument(
+        "--domain",
+        required=True,
+        help="Target domain"
+    )
+
+    add_output_arguments(email_parser)
+
     subdomains_parser = subparsers.add_parser(
         "subdomains",
         help="Discover DNS subdomains"
@@ -226,6 +240,31 @@ def main():
     )
 
     add_output_arguments(subdomains_parser)
+
+    recon_parser = subparsers.add_parser(
+        "recon",
+        help="Run combined domain reconnaissance"
+    )
+
+    recon_parser.add_argument(
+        "--target",
+        required=True,
+        help="Target domain or HTTP/HTTPS URL"
+    )
+
+    recon_parser.add_argument(
+        "--wordlist",
+        help="Path to a custom subdomain wordlist"
+    )
+
+    recon_parser.add_argument(
+        "--workers",
+        type=positive_integer,
+        default=10,
+        help="Number of concurrent workers (default: 10)"
+    )
+
+    add_output_arguments(recon_parser)
 
     args = parser.parse_args()
 
@@ -458,6 +497,34 @@ def main():
             print(f"[AEGIS] {error}", file=sys.stderr)
             sys.exit(1)
 
+    elif args.command == "email":
+        print("\n[AEGIS] Email Security (SPF, DMARC)")
+        print(f"Target: {args.domain}\n")
+
+        try:
+            results = analyze_email_security(args.domain)
+
+            for result in results:
+                print(f"{result['record']:<8}{result['status']}")
+                print(f"{'':<8}{result['detail']}")
+
+                if result["value"]:
+                    print(f"{'':<8}{result['value'][:200]}")
+
+            export_reports(
+                args,
+                "email",
+                args.domain,
+                results,
+            )
+
+        except ValueError as error:
+            parser.error(str(error))
+
+        except RuntimeError as error:
+            print(f"[AEGIS] {error}", file=sys.stderr)
+            sys.exit(1)
+
     elif args.command == "subdomains":
         print("\n[AEGIS] Subdomain Enumeration")
         print(f"Target: {args.domain}")
@@ -514,10 +581,77 @@ def main():
         except ValueError as error:
             parser.error(str(error))
 
+    elif args.command == "recon":
+        print("\n[AEGIS] Domain Reconnaissance")
+        print(f"Target: {args.target}")
+        print(f"Workers: {args.workers}\n")
+
+        try:
+            wordlist = (
+                load_wordlist(args.wordlist)
+                if args.wordlist
+                else None
+            )
+
+            start_time = time.perf_counter()
+
+            results = run_recon(
+                args.target,
+                wordlist=wordlist,
+                max_workers=args.workers,
+            )
+
+            elapsed = time.perf_counter() - start_time
+
+            print(
+                f"{'MODULE':<15}"
+                f"{'STATUS':<12}"
+                f"DETAILS"
+            )
+
+            for result in results:
+                module = result["module"]
+                status = result["status"]
+                details = result["details"]
+                error = result["error"]
+
+                print(
+                    f"{module:<15}"
+                    f"{status:<12}"
+                    f"{details or error}"
+                )
+
+            states = Counter(
+                result["status"]
+                for result in results
+            )
+
+            print(
+                f"\n[AEGIS] Recon completed: "
+                f"{states['SUCCESS']} successful result(s), "
+                f"{states['ERROR']} error(s)."
+            )
+
+            print(
+                f"[AEGIS] Recon completed in {elapsed:.2f} seconds."
+            )
+
+            export_reports(
+                args,
+                "recon",
+                args.target,
+                results,
+            )
+
+            if states["ERROR"]:
+                sys.exit(1)
+
+        except ValueError as error:
+            parser.error(str(error))
+
     else:
         parser.print_help()
 
 
 if __name__ == "__main__":
     main()
-
