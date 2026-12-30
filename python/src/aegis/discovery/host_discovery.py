@@ -33,6 +33,9 @@ def is_host_alive(ip: str) -> bool:
     except subprocess.TimeoutExpired:
         return False
 
+    except FileNotFoundError as error:
+        raise ValueError("The 'ping' command was not found.") from error
+
 
 def discover_hosts(target: str) -> list[str]:
     try:

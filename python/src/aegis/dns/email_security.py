@@ -116,7 +116,7 @@ def assess_dmarc(records: list[str]) -> tuple[str, str, str]:
 
 def analyze_email_security(
     domain: str,
-    timeout: float = 2.0
+    timeout: float = 10.0
 ) -> list[dict]:
     """Check the SPF and DMARC records of a domain."""
     domain = domain.strip().rstrip(".").lower()
@@ -129,7 +129,8 @@ def analyze_email_security(
 
     resolver = dns.resolver.Resolver()
     resolver.lifetime = timeout
-    resolver.timeout = timeout
+    # Leave room for a second attempt inside the total lifetime.
+    resolver.timeout = timeout / 2
 
     spf_records = query_txt(resolver, domain)
 
