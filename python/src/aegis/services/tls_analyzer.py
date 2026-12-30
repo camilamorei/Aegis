@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 
-from aegis.services.http_headers import clean
+from aegis.core.text import clean
 
 
 def create_trusted_context() -> ssl.SSLContext:

@@ -2,6 +2,8 @@ import http.client
 import re
 from urllib.parse import urlsplit
 
+from aegis.core.text import clean
+
 
 SECURITY_HEADERS = (
     "Content-Security-Policy",
@@ -11,12 +13,6 @@ SECURITY_HEADERS = (
     "Referrer-Policy",
     "Permissions-Policy",
 )
-
-
-def clean(value: str) -> str:
-    """Remove control characters so a server cannot drive the terminal."""
-    printable = (char if char.isprintable() else "?" for char in value)
-    return "".join(printable).strip()
 
 
 def check_header(name: str, headers, is_https: bool) -> tuple[str, str]:
@@ -63,7 +59,7 @@ def analyze_http(url: str, timeout: float = 5.0) -> list[dict]:
     if timeout <= 0:
         raise ValueError("Timeout must be greater than zero.")
 
-    port = parts.port  # Raises ValueError for an invalid port.
+    port = parts.port
     is_https = parts.scheme == "https"
     connection_class = (
         http.client.HTTPSConnection if is_https

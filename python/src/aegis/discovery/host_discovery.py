@@ -36,6 +36,10 @@ def is_host_alive(ip: str) -> bool:
     except FileNotFoundError as error:
         raise ValueError("The 'ping' command was not found.") from error
 
+    except OSError as error:
+        # A ping that cannot run says nothing about the host being offline.
+        raise ValueError(f"Could not run the 'ping' command: {error}") from error
+
 
 def discover_hosts(target: str) -> list[str]:
     try:

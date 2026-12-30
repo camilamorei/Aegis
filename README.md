@@ -26,7 +26,6 @@ Aegis discovers hosts, scans TCP ports, identifies services and analyzes network
 | `email` | Checks SPF and DMARC email security records |
 | `subdomains` | Concurrent subdomain enumeration, with custom wordlists |
 | `recon` | Combines DNS, subdomain, HTTP, TLS and email security reconnaissance |
-| `tui` | Opens a colored terminal dashboard for the commands above |
 
 Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others.
 
@@ -100,8 +99,6 @@ aegis tls --target example.com
 # Email security (SPF and DMARC)
 aegis email --domain example.com
 
-# Terminal dashboard (Ctrl+Q to quit)
-aegis tui
 
 # Subdomains
 aegis subdomains --domain example.com
@@ -142,7 +139,7 @@ The command does not perform automatic TCP port scanning. Use `scan` separately 
 
 ### Exporting Reports
 
-All commands except `tui` accept `--output` (JSON) and `--html` (HTML):
+All commands accept `--output` (JSON) and `--html` (HTML):
 
 ```bash
 # Individual scan reports
@@ -167,7 +164,6 @@ aegis/
 │   │   ├── services/
 │   │   ├── main.py
 │   │   ├── recon.py
-│   │   └── tui.py
 │   ├── tests/
 │   ├── benchmarks/
 │   └── pyproject.toml

@@ -54,6 +54,19 @@ def test_missing_ping_gives_a_clear_error(monkeypatch):
         host_discovery.discover_hosts("192.0.2.1")
 
 
+def test_ping_that_cannot_run_gives_a_clear_error(monkeypatch):
+    def mock_run(*args, **kwargs):
+        raise PermissionError("Permission denied")
+
+    monkeypatch.setattr(host_discovery.subprocess, "run", mock_run)
+
+    with pytest.raises(
+        ValueError,
+        match="Could not run the 'ping' command: Permission denied",
+    ):
+        host_discovery.discover_hosts("192.0.2.1")
+
+
 class TestWindowsPing:
     def test_uses_windows_options(self, monkeypatch):
         monkeypatch.setattr(host_discovery, "IS_WINDOWS", True)

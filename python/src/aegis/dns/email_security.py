@@ -3,7 +3,7 @@ import re
 import dns.exception
 import dns.resolver
 
-from aegis.services.http_headers import clean
+from aegis.core.text import clean
 
 
 def query_txt(resolver, name: str) -> list[str] | None:
