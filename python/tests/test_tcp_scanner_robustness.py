@@ -1,5 +1,4 @@
 import math
-import socket
 
 import pytest
 
@@ -20,7 +19,7 @@ class FragmentedSocket:
     def recv(self, size):
         if self.chunks:
             return self.chunks.pop(0)
-        raise socket.timeout
+        raise TimeoutError
 
 
 def test_receive_response_collects_fragmented_data_and_restores_timeout():

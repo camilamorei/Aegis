@@ -1,11 +1,9 @@
-import socket
 import unittest
-
 from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
-    grab_banner,
     build_postgresql_startup_message,
+    grab_banner,
 )
 
 

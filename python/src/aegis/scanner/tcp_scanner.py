@@ -5,12 +5,10 @@ import re
 import socket
 import ssl
 import sys
-
 from concurrent.futures import ThreadPoolExecutor
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
-
 
 COMMON_SERVICES = {
     21: "FTP",
@@ -157,7 +155,6 @@ def parse_postgresql_response(data: bytes) -> str:
     return "No banner available"
 
 
-
 def receive_response(
     sock: socket.socket,
     timeout: float,
@@ -172,7 +169,7 @@ def receive_response(
         while len(response) < max_bytes:
             try:
                 chunk = sock.recv(min(1024, max_bytes - len(response)))
-            except socket.timeout:
+            except TimeoutError:
                 break
 
             if not chunk:
@@ -251,9 +248,8 @@ def get_tls_certificate(
         with socket.create_connection(
             (target, port),
             timeout=timeout
-        ) as sock:
-            with context.wrap_socket(sock, server_hostname=target) as tls:
-                return tls.getpeercert(binary_form=True)
+        ) as sock, context.wrap_socket(sock, server_hostname=target) as tls:
+            return tls.getpeercert(binary_form=True)
 
     # Sem verificação: só para LER o certificado, nenhum dado é enviado.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -333,7 +329,7 @@ def grab_banner(
 
                             response.extend(chunk)
 
-                        except socket.timeout:
+                        except TimeoutError:
                             break
 
                     if not response:
@@ -411,7 +407,7 @@ def grab_banner(
                             errors="replace"
                         ).strip()
 
-                except socket.timeout:
+                except TimeoutError:
                     pass
 
             # Sondagem HTTP.
@@ -435,7 +431,7 @@ def grab_banner(
 
                     response.extend(chunk)
 
-                except socket.timeout:
+                except TimeoutError:
                     break
 
             if port not in HTTP_PORTS and not response.startswith(b"HTTP/"):
@@ -467,7 +463,7 @@ def identify_service(port: int, banner: str) -> str:
     if response.startswith("SSH-"):
         return "SSH"
 
-    if response.startswith("+PONG") or response.startswith("-NOAUTH"):
+    if response.startswith(("+PONG", "-NOAUTH")):
         return "Redis"
 
     if response.startswith("MYSQL "):
@@ -620,7 +616,9 @@ def scan_ports(
         address = ipaddress.ip_address(target)
 
         if not isinstance(address, ipaddress.IPv4Address):
-            raise ValueError("Only IPv4 addresses are supported.")
+            raise ValueError(  # noqa: TRY004
+                "Only IPv4 addresses are supported."
+            )
 
     except ValueError as error:
         raise ValueError(f"Invalid target: {error}") from error
@@ -687,8 +685,8 @@ def scan_ports(
 
             return result
 
-        except Exception:
-            # One unexpected socket/protocol failure must not cancel the scan.
+        # Keep individual port failures isolated from the rest of the scan.
+        except Exception:  # noqa: BLE001
             return {
                 "port": port,
                 "state": "ERROR",

@@ -1,5 +1,4 @@
 import unittest
-
 from unittest.mock import patch
 
 from aegis.recon import normalize_target, run_recon

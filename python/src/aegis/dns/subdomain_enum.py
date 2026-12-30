@@ -2,9 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-import dns.resolver
 import dns.exception
-
+import dns.resolver
 
 DEFAULT_WORDLIST = [
     "www",

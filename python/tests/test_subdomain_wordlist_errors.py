@@ -22,11 +22,10 @@ def test_load_wordlist_handles_read_errors(error):
         with patch(
             "aegis.dns.subdomain_enum.Path.open",
             side_effect=error,
-        ):
-            with pytest.raises(
-                ValueError,
-                match="Unable to read wordlist",
-            ) as exc_info:
-                load_wordlist(str(filepath))
+        ), pytest.raises(
+            ValueError,
+            match="Unable to read wordlist",
+        ) as exc_info:
+            load_wordlist(str(filepath))
 
         assert exc_info.value.__cause__ is error

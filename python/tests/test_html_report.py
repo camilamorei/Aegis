@@ -1,6 +1,5 @@
 import tempfile
 import unittest
-
 from pathlib import Path
 from unittest.mock import patch
 
@@ -103,7 +102,7 @@ class TestHTMLReport(unittest.TestCase):
             export_html("scan", "", [], "report.html")
 
     def test_invalid_results(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             export_html("scan", "example.com", {}, "report.html")
 
     def test_empty_output(self):

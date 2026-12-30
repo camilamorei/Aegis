@@ -3,7 +3,6 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-
 IS_WINDOWS = sys.platform == "win32"
 
 

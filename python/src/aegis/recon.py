@@ -1,8 +1,8 @@
 import json
 from urllib.parse import urlsplit
 
-from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.email_security import analyze_email_security
+from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.subdomain_enum import enumerate_subdomains
 from aegis.services.http_headers import analyze_http
 from aegis.services.tls_analyzer import analyze_tls
@@ -95,7 +95,9 @@ def run_recon(
                     json.dumps(item, ensure_ascii=False, default=str),
                 )
 
-        except Exception as error:
+        # Each reconnaissance stage is isolated so failures do not
+        # prevent the remaining modules from executing.
+        except Exception as error:  # noqa: BLE001
             add_result(
                 module,
                 "ERROR",

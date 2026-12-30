@@ -1,7 +1,6 @@
 import socket
 import threading
 import unittest
-
 from unittest.mock import patch
 
 from aegis.scanner.tcp_scanner import (
@@ -47,9 +46,8 @@ class TestContentDetection(unittest.TestCase):
         with patch(
             "aegis.scanner.tcp_scanner.get_port_state",
             return_value="OPEN",
-        ):
-            with patch("aegis.scanner.tcp_scanner.grab_banner", slow_banner):
-                results = scan_ports("127.0.0.1", 9000, 9002)
+        ), patch("aegis.scanner.tcp_scanner.grab_banner", slow_banner):
+            results = scan_ports("127.0.0.1", 9000, 9002)
 
         self.assertEqual([r["port"] for r in results], [9000, 9001, 9002])
         self.assertEqual([r["state"] for r in results], ["OPEN"] * 3)
@@ -60,6 +58,7 @@ class TestCertificate(unittest.TestCase):
     def test_self_signed_certificate_is_read(self):
         import ssl
         from pathlib import Path
+
         from aegis.scanner.tcp_scanner import get_tls_certificate
 
         certs = Path(__file__).parent / "certs"

@@ -6,9 +6,9 @@ import pytest
 
 from aegis.main import main, parse_ports
 from aegis.scanner.tcp_scanner import (
+    extract_version,
     grab_banner,
     identify_service,
-    extract_version,
     scan_ports,
 )
 
@@ -135,19 +135,27 @@ def test_cli_hides_closed_and_filtered_rows(mock_scan, monkeypatch, capsys):
     assert "1/tcp" in output
     assert "5/tcp" in output
     assert "2/tcp" not in output
+    assert "3/tcp" not in output
     assert "4/tcp" not in output
     assert "Use --all" in output
 
 
 @patch("aegis.main.scan_ports")
-def test_cli_all_lists_every_row(mock_scan, monkeypatch, capsys):
+def test_cli_all_shows_only_open_and_filtered_rows(
+    mock_scan, monkeypatch, capsys
+):
     output = run_scan_cli(
         mock_scan, monkeypatch, capsys, MIXED_STATES, "--all"
     )
 
-    for port in range(1, 6):
-        assert f"{port}/tcp" in output
+    assert "1/tcp" in output
+    assert "4/tcp" in output
 
+    assert "2/tcp" not in output
+    assert "3/tcp" not in output
+    assert "5/tcp" not in output
+
+    assert "1 open, 2 closed, 1 filtered, 1 error(s)." in output
     assert "Use --all" not in output
 
 
@@ -169,6 +177,54 @@ def test_cli_exports_hidden_rows(
     )
 
     assert len(mock_export.call_args.kwargs["results"]) == 5
+
+
+@patch("aegis.main.export_json")
+@patch("aegis.main.scan_ports")
+def test_cli_all_exports_only_open_and_filtered_rows(
+    mock_scan, mock_export, monkeypatch, capsys
+):
+    run_scan_cli(
+        mock_scan,
+        monkeypatch,
+        capsys,
+        MIXED_STATES,
+        "--all",
+        "--output",
+        "out.json",
+    )
+
+    exported_results = mock_export.call_args.kwargs["results"]
+
+    assert [result["port"] for result in exported_results] == [1, 4]
+    assert [result["state"] for result in exported_results] == [
+        "OPEN",
+        "FILTERED",
+    ]
+
+
+@patch("aegis.main.export_html")
+@patch("aegis.main.scan_ports")
+def test_cli_all_exports_only_open_and_filtered_rows_to_html(
+    mock_scan, mock_export, monkeypatch, capsys
+):
+    run_scan_cli(
+        mock_scan,
+        monkeypatch,
+        capsys,
+        MIXED_STATES,
+        "--all",
+        "--html",
+        "out.html",
+    )
+
+    exported_results = mock_export.call_args.kwargs["results"]
+
+    assert [result["port"] for result in exported_results] == [1, 4]
+    assert [result["state"] for result in exported_results] == [
+        "OPEN",
+        "FILTERED",
+    ]
 
 
 @pytest.mark.parametrize(

@@ -112,7 +112,10 @@ def build_parser() -> argparse.ArgumentParser:
     scan_parser.add_argument(
         "--all",
         action="store_true",
-        help="Also list closed and filtered ports",
+        help=(
+            "Scan all TCP ports (1-65535) and display "
+            "only open and filtered ports"
+        ),
     )
     add_output_arguments(scan_parser)
 

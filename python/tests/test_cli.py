@@ -2,13 +2,13 @@ import argparse
 import json
 import tempfile
 import unittest
-
-from contextlib import redirect_stdout, redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from aegis.main import main, positive_integer
+from aegis.cli import positive_integer
+from aegis.main import main
 
 
 class TestPositiveInteger(unittest.TestCase):
@@ -55,10 +55,12 @@ class TestCLIErrorHandling(unittest.TestCase):
 
         stderr = StringIO()
 
-        with patch("sys.argv", arguments):
-            with redirect_stderr(stderr):
-                with self.assertRaises(SystemExit) as error:
-                    main()
+        with (
+            patch("sys.argv", arguments),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
 
         self.assertEqual(error.exception.code, 2)
         self.assertIn("Use PORT or START-END", stderr.getvalue())
@@ -79,10 +81,12 @@ class TestCLIErrorHandling(unittest.TestCase):
 
         stderr = StringIO()
 
-        with patch("sys.argv", arguments):
-            with redirect_stderr(stderr):
-                with self.assertRaises(SystemExit) as error:
-                    main()
+        with (
+            patch("sys.argv", arguments),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
 
         self.assertEqual(error.exception.code, 2)
         self.assertIn("Scan test error", stderr.getvalue())
@@ -102,10 +106,12 @@ class TestCLIErrorHandling(unittest.TestCase):
 
         stderr = StringIO()
 
-        with patch("sys.argv", arguments):
-            with redirect_stderr(stderr):
-                with self.assertRaises(SystemExit) as error:
-                    main()
+        with (
+            patch("sys.argv", arguments),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
 
         self.assertEqual(error.exception.code, 2)
         self.assertIn("Discover test error", stderr.getvalue())
@@ -125,10 +131,12 @@ class TestCLIErrorHandling(unittest.TestCase):
 
         stderr = StringIO()
 
-        with patch("sys.argv", arguments):
-            with redirect_stderr(stderr):
-                with self.assertRaises(SystemExit) as error:
-                    main()
+        with (
+            patch("sys.argv", arguments),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
 
         self.assertEqual(error.exception.code, 2)
         self.assertIn("DNS test error", stderr.getvalue())
@@ -148,10 +156,12 @@ class TestCLIErrorHandling(unittest.TestCase):
 
         stderr = StringIO()
 
-        with patch("sys.argv", arguments):
-            with redirect_stderr(stderr):
-                with self.assertRaises(SystemExit) as error:
-                    main()
+        with (
+            patch("sys.argv", arguments),
+            redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
 
         self.assertEqual(error.exception.code, 2)
         self.assertIn("Subdomains test error", stderr.getvalue())
@@ -163,9 +173,8 @@ class TestGeneralCLI(unittest.TestCase):
     def test_no_command_displays_help(self):
         stdout = StringIO()
 
-        with patch("sys.argv", ["aegis"]):
-            with redirect_stdout(stdout):
-                main()
+        with patch("sys.argv", ["aegis"]), redirect_stdout(stdout):
+            main()
 
         self.assertIn("usage:", stdout.getvalue())
         self.assertIn("Available commands", stdout.getvalue())
@@ -199,9 +208,8 @@ class TestSubdomainCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -231,9 +239,8 @@ class TestSubdomainCLI(unittest.TestCase):
             "example.com",
         ]
 
-        with patch("sys.argv", arguments):
-            with redirect_stdout(StringIO()):
-                main()
+        with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+            main()
 
         mock_export.assert_not_called()
 
@@ -252,13 +259,11 @@ class TestSubdomainCLI(unittest.TestCase):
             "20",
         ]
 
-        with patch("sys.argv", arguments):
-            with patch(
-                "aegis.main.load_wordlist",
-                return_value=["www", "api"],
-            ) as mock_load:
-                with redirect_stdout(StringIO()):
-                    main()
+        with patch("sys.argv", arguments), patch(
+            "aegis.main.load_wordlist",
+            return_value=["www", "api"],
+        ) as mock_load, redirect_stdout(StringIO()):
+            main()
 
         mock_load.assert_called_once_with(
             "examples/wordlists/basic.txt"
@@ -292,9 +297,8 @@ class TestSubdomainCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -324,9 +328,8 @@ class TestDiscoverCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -360,9 +363,8 @@ class TestDiscoverCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -403,9 +405,8 @@ class TestScanCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -449,9 +450,8 @@ class TestScanCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -484,9 +484,8 @@ class TestDNSCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 
@@ -524,9 +523,8 @@ class TestDNSCLI(unittest.TestCase):
                 str(output),
             ]
 
-            with patch("sys.argv", arguments):
-                with redirect_stdout(StringIO()):
-                    main()
+            with patch("sys.argv", arguments), redirect_stdout(StringIO()):
+                main()
 
             self.assertTrue(output.exists())
 

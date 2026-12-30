@@ -1,17 +1,15 @@
 import ssl
 import threading
 import unittest
-
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
+    extract_version,
     grab_banner,
     identify_service,
-    extract_version,
 )
-
 
 CERTS_DIR = Path(__file__).parent / "certs"
 

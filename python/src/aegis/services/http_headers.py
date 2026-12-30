@@ -4,7 +4,6 @@ from urllib.parse import urlsplit
 
 from aegis.core.text import clean
 
-
 SECURITY_HEADERS = (
     "Content-Security-Policy",
     "Strict-Transport-Security",
@@ -24,12 +23,15 @@ def check_header(name: str, headers, is_https: bool) -> tuple[str, str]:
         if not is_https:
             return "N/A", value
 
-        if value and not re.search(r'max-age\s*=\s*"?0*[1-9]', value, re.I):
+        if value and not re.search(r'max-age\s*=\s*"?0*[1-9]', value, re.IGNORECASE):
             return "INVALID", value
 
-    if name == "X-Content-Type-Options":
-        if value and value.split(",")[0].strip().lower() != "nosniff":
-            return "INVALID", value
+    if (
+        name == "X-Content-Type-Options"
+        and value
+        and value.split(",")[0].strip().lower() != "nosniff"
+    ):
+        return "INVALID", value
 
     # CSP frame-ancestors replaces X-Frame-Options.
     if name == "X-Frame-Options" and not value:

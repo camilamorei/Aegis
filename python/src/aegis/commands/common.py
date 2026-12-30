@@ -1,14 +1,13 @@
 """Shared helpers for Aegis command handlers."""
 
-from aegis.reports.json_report import export_json
-from aegis.reports.html_report import export_html
-
 from aegis.presentation.terminal import (
     banner,
-    section,
     field,
-    status as terminal_status,
+    section,
 )
+from aegis.presentation.terminal import status as terminal_status
+from aegis.reports.html_report import export_html
+from aegis.reports.json_report import export_json
 
 
 def start_command(title, target_label, target, extra_fields=None):

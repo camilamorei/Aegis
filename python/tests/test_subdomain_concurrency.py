@@ -1,7 +1,5 @@
-
 import unittest
 from threading import Barrier
-
 from unittest.mock import patch
 
 from aegis.dns.subdomain_enum import enumerate_subdomains
@@ -42,12 +40,14 @@ class TestSubdomainConcurrency(unittest.TestCase):
 
     def test_invalid_max_workers(self):
         for workers in [0, -1]:
-            with self.subTest(workers=workers):
-                with self.assertRaises(ValueError):
-                    enumerate_subdomains(
-                        "example.com",
-                        max_workers=workers,
-                    )
+            with (
+                self.subTest(workers=workers),
+                self.assertRaises(ValueError),
+            ):
+                enumerate_subdomains(
+                    "example.com",
+                    max_workers=workers,
+                )
 
 
 if __name__ == "__main__":

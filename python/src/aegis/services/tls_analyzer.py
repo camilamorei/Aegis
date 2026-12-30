@@ -1,6 +1,6 @@
 import socket
 import ssl
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
@@ -22,13 +22,15 @@ def create_inspection_context() -> ssl.SSLContext:
 
 def handshake(context, target: str, port: int, timeout: float):
     """Return (protocol version, cipher name, DER certificate)."""
-    with socket.create_connection((target, port), timeout=timeout) as sock:
-        with context.wrap_socket(sock, server_hostname=target) as tls:
-            return (
-                tls.version(),
-                tls.cipher()[0],
-                tls.getpeercert(binary_form=True),
-            )
+    with (
+        socket.create_connection((target, port), timeout=timeout) as sock,
+        context.wrap_socket(sock, server_hostname=target) as tls,
+    ):
+        return (
+            tls.version(),
+            tls.cipher()[0],
+            tls.getpeercert(binary_form=True),
+        )
 
 
 def common_name(name: x509.Name) -> str:
@@ -83,7 +85,7 @@ def analyze_tls(
         version, cipher, der = session
         certificate = x509.load_der_x509_certificate(der)
         expires = certificate.not_valid_after_utc
-        days_left = (expires - datetime.now(timezone.utc)).days
+        days_left = (expires - datetime.now(UTC)).days
 
         fields = [
             ("Protocol", version),

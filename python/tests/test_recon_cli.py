@@ -1,6 +1,4 @@
-import sys
 import unittest
-
 from unittest.mock import patch
 
 import aegis.main as aegis_main
@@ -135,9 +133,8 @@ class TestReconCLI(unittest.TestCase):
             },
         ]
 
-        with patch("sys.stdout"):
-            with self.assertRaises(SystemExit) as error:
-                aegis_main.main()
+        with patch("sys.stdout"), self.assertRaises(SystemExit) as error:
+            aegis_main.main()
 
         self.assertEqual(error.exception.code, 1)
         mock_export.assert_called_once()

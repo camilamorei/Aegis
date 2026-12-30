@@ -4,18 +4,17 @@ import socket
 import sys
 import threading
 import unittest
-
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import MagicMock, patch
 
 from aegis.scanner.tcp_scanner import (
     DEFAULT_TIMEOUT,
-    identify_service,
-    extract_version,
     check_port,
+    extract_version,
     get_port_state,
-    scan_ports,
     grab_banner,
+    identify_service,
+    scan_ports,
 )
 
 

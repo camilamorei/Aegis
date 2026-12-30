@@ -2,57 +2,49 @@
 
 import sys
 
-from aegis.cli import build_parser, parse_ports, positive_integer
-
+from aegis.cli import build_parser, parse_ports
 from aegis.commands.common import (
-    start_command,
     finish_command,
+    start_command,
 )
-
-from aegis.reports.json_report import export_json
-from aegis.reports.html_report import export_html
-
 from aegis.commands.discovery import (
     run_discover,
     run_scan,
 )
 from aegis.commands.dns import (
     run_dns,
-    run_reverse,
     run_email,
+    run_reverse,
+)
+from aegis.commands.reconnaissance import (
+    run_reconnaissance,
+    run_subdomains,
 )
 from aegis.commands.web import (
     run_http,
     run_tls,
 )
-from aegis.commands.reconnaissance import (
-    run_subdomains,
-    run_reconnaissance,
-)
-
 from aegis.discovery.host_discovery import discover_hosts
-from aegis.scanner.tcp_scanner import scan_ports
-
+from aegis.dns.email_security import analyze_email_security
 from aegis.dns.enumeration import enumerate_dns
 from aegis.dns.reverse import reverse_lookup
-from aegis.dns.email_security import analyze_email_security
 from aegis.dns.subdomain_enum import (
     enumerate_subdomains,
     load_wordlist,
 )
-
-from aegis.services.http_headers import analyze_http
-from aegis.services.tls_analyzer import analyze_tls
-
-from aegis.recon import run_recon
-
 from aegis.presentation.terminal import (
     banner,
-    section,
     field,
-    status as terminal_status,
+    section,
     table,
 )
+from aegis.presentation.terminal import status as terminal_status
+from aegis.recon import run_recon
+from aegis.reports.html_report import export_html
+from aegis.reports.json_report import export_json
+from aegis.scanner.tcp_scanner import scan_ports
+from aegis.services.http_headers import analyze_http
+from aegis.services.tls_analyzer import analyze_tls
 
 
 def export_reports(args, module, target, results):

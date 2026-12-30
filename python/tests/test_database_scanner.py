@@ -2,15 +2,14 @@
 import socket
 import threading
 import unittest
-
 from unittest.mock import patch
 
 from aegis.scanner.tcp_scanner import (
+    build_postgresql_startup_message,
+    extract_version,
     grab_banner,
     identify_service,
-    extract_version,
     parse_mysql_handshake,
-    build_postgresql_startup_message,
     parse_postgresql_response,
 )
 

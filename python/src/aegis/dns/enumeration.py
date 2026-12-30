@@ -1,7 +1,6 @@
 
-import dns.resolver
 import dns.exception
-
+import dns.resolver
 
 RECORD_TYPES = [
     "A",

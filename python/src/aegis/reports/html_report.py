@@ -1,7 +1,6 @@
-
 import html
+from datetime import UTC, datetime
 from pathlib import Path
-from datetime import datetime, timezone
 
 
 def export_html(
@@ -18,12 +17,12 @@ def export_html(
         raise ValueError("Target cannot be empty.")
 
     if not isinstance(results, list):
-        raise ValueError("Results must be a list.")
+        raise TypeError("Results must be a list.")
 
     if not output or not output.strip():
         raise ValueError("Output path cannot be empty.")
 
-    generated_at = datetime.now(timezone.utc).strftime(
+    generated_at = datetime.now(UTC).strftime(
         "%Y-%m-%d %H:%M:%S UTC"
     )
 

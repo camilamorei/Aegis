@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import dns.resolver
 
-from aegis.dns.enumeration import enumerate_dns, RECORD_TYPES
+from aegis.dns.enumeration import RECORD_TYPES, enumerate_dns
 
 
 class TestDNSEnumeration(unittest.TestCase):

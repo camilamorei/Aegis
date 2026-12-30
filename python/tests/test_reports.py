@@ -1,7 +1,6 @@
 import json
 import tempfile
 import unittest
-
 from pathlib import Path
 from unittest.mock import patch
 
@@ -63,7 +62,7 @@ class TestJSONReport(unittest.TestCase):
             export_json("dns", "", [], "report.json")
 
     def test_invalid_results(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             export_json("dns", "example.com", {}, "report.json")
 
     def test_empty_output(self):

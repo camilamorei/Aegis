@@ -1,8 +1,6 @@
-
 import json
-
+from datetime import UTC, datetime
 from pathlib import Path
-from datetime import datetime, timezone
 
 
 def export_json(
@@ -11,7 +9,6 @@ def export_json(
     results: list,
     output: str,
 ) -> str:
-
     if not module or not module.strip():
         raise ValueError("Module cannot be empty.")
 
@@ -19,7 +16,7 @@ def export_json(
         raise ValueError("Target cannot be empty.")
 
     if not isinstance(results, list):
-        raise ValueError("Results must be a list.")
+        raise TypeError("Results must be a list.")
 
     if not output or not output.strip():
         raise ValueError("Output path cannot be empty.")
@@ -29,9 +26,7 @@ def export_json(
         "version": "0.2.0",
         "module": module,
         "target": target,
-        "generated_at": datetime.now(
-            timezone.utc
-        ).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "total_results": len(results),
         "results": results,
     }

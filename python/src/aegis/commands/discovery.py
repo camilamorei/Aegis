@@ -74,7 +74,10 @@ def run_scan(
 ):
     """Execute the TCP port scanning command."""
     try:
-        start, end = parse_ports(args.ports)
+        if args.all:
+            start, end = 1, 65535
+        else:
+            start, end = parse_ports(args.ports)
 
         banner()
         section("TCP Scanner")
@@ -91,13 +94,21 @@ def run_scan(
 
         elapsed = time.perf_counter() - start_time
 
-        # A single port is always listed, whatever its state.
-        shown = [
-            result for result in results
-            if args.all
-            or len(results) == 1
-            or result["state"] in {"OPEN", "ERROR"}
-        ]
+        if args.all:
+            # Full scan: display only open and filtered ports.
+            shown = [
+                result
+                for result in results
+                if result["state"] in {"OPEN", "FILTERED"}
+            ]
+        else:
+            # A single port is always listed, whatever its state.
+            shown = [
+                result
+                for result in results
+                if len(results) == 1
+                or result["state"] in {"OPEN", "ERROR"}
+            ]
 
         if shown:
             table(
@@ -122,7 +133,9 @@ def run_scan(
                     )
         else:
             terminal_status(
-                "No ports to display.",
+                "No open or filtered ports found."
+                if args.all
+                else "No ports to display.",
                 "warning",
             )
 
@@ -137,9 +150,9 @@ def run_scan(
             "success",
         )
 
-        if len(shown) < len(results):
+        if not args.all and len(shown) < len(results):
             terminal_status(
-                "Use --all to list closed and filtered ports.",
+                "Use --all to scan all TCP ports (1-65535).",
                 "info",
             )
 
@@ -148,11 +161,15 @@ def run_scan(
             "info",
         )
 
+        # Full scans export only open and filtered ports.
+        # The summary above still uses the complete scan results.
+        report_results = shown if args.all else results
+
         export_reports(
             args,
             "scan",
             args.target,
-            results,
+            report_results,
         )
 
     except ValueError as error:

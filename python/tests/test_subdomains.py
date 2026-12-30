@@ -1,16 +1,14 @@
-
 import tempfile
 import unittest
-
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import dns.resolver
 
 from aegis.dns.subdomain_enum import (
+    DEFAULT_WORDLIST,
     enumerate_subdomains,
     load_wordlist,
-    DEFAULT_WORDLIST,
 )
 
 
@@ -191,9 +189,11 @@ class TestWordlistLoading(unittest.TestCase):
                 load_wordlist(str(filepath))
 
     def test_wordlist_path_is_directory(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            with self.assertRaises(ValueError):
-                load_wordlist(temp_dir)
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            self.assertRaises(ValueError),
+        ):
+            load_wordlist(temp_dir)
 
 
 if __name__ == "__main__":
