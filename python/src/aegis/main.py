@@ -220,6 +220,11 @@ def main():
 
     add_output_arguments(email_parser)
 
+    subparsers.add_parser(
+        "tui",
+        help="Open the terminal dashboard"
+    )
+
     subdomains_parser = subparsers.add_parser(
         "subdomains",
         help="Discover DNS subdomains"
@@ -528,6 +533,12 @@ def main():
         except RuntimeError as error:
             print(f"[AEGIS] {error}", file=sys.stderr)
             sys.exit(1)
+
+    elif args.command == "tui":
+        # Imported here so the other commands do not load Textual.
+        from aegis.tui import AegisApp
+
+        AegisApp().run()
 
     elif args.command == "subdomains":
         print("\n[AEGIS] Subdomain Enumeration")

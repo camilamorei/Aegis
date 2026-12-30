@@ -76,6 +76,9 @@ aegis tls --target example.com
 # Email security (SPF and DMARC)
 aegis email --domain example.com
 
+# Terminal dashboard
+aegis tui
+
 # Subdomains
 aegis subdomains --domain example.com --wordlist ../wordlists/basic.txt --workers 10
 

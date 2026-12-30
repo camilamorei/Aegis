@@ -10,7 +10,8 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "dnspython==2.9.2",
-    "cryptography>=42"
+    "cryptography>=42",
+    "textual>=8,<9"
 ]
 
 [project.optional-dependencies]
