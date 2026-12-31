@@ -109,6 +109,26 @@ To update all pipx applications:
 pipx upgrade-all
 ```
 
+### Existing pipx installations
+
+If you installed an older Aegis release using the former package name `aegis`, pipx may keep the old `aegis` executable linked to that installation. This can happen even after installing or upgrading `aegis-network-recon`, because both distributions provide a command with the same name.
+
+Perform this one-time migration:
+
+```bash
+pipx uninstall aegis
+pipx install aegis-network-recon
+aegis --version
+```
+
+After migrating, future updates use only:
+
+```bash
+pipx upgrade aegis-network-recon
+```
+
+See the [pipx migration guide](docs/PIPX_MIGRATION.md) for troubleshooting.
+
 ### Uninstalling
 
 ```bash
