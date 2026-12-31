@@ -1,12 +1,17 @@
 # AEGIS
 
-![AEGIS - Network reconnaissance](assets/aegis-banner.webp)
+![AEGIS - Network reconnaissance](https://raw.githubusercontent.com/camilamorei/Aegis/main/assets/aegis-banner.webp)
 
-![tests](https://github.com/camilamorei/aegis/actions/workflows/tests.yml/badge.svg)
+[![tests](https://github.com/camilamorei/Aegis/actions/workflows/tests.yml/badge.svg)](https://github.com/camilamorei/Aegis/actions/workflows/tests.yml)
+[![PyPI](https://img.shields.io/pypi/v/aegis-network-recon)](https://pypi.org/project/aegis-network-recon/)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
 
 **A modular network reconnaissance tool written in Python, built for learning.**
 
-Aegis discovers hosts, scans TCP ports, identifies services and analyzes network security configurations through DNS, HTTP, TLS and email security checks. It is an educational project to study how these techniques work under the hood.
+Aegis discovers hosts, scans TCP ports, identifies services and analyzes network security configurations through DNS, HTTP, TLS and email security checks.
+
+It is an educational project to study how these techniques work under the hood.
 
 > [!WARNING]
 > Only scan systems and networks you own or have explicit permission to test.
@@ -37,81 +42,241 @@ The repository also contains a standalone TCP port scanner written in C for Linu
 
 ## Getting Started
 
-Aegis runs on Linux and Windows and needs Python 3.11 or newer. Git is not required to install it.
+Aegis runs on Linux and Windows and requires **Python 3.11 or newer**.
+
+The recommended installation method is [pipx](https://pipx.pypa.io/). It installs command-line applications in isolated environments, avoiding conflicts with system Python packages.
+
+Git is not required.
+
+### Linux
+
+First, install pipx using your distribution's package manager.
+
+**Arch Linux / CachyOS:**
+
+```bash
+sudo pacman -S python-pipx
+```
+
+**Ubuntu / Debian:**
+
+```bash
+sudo apt update
+sudo apt install pipx
+```
+
+**Fedora:**
+
+```bash
+sudo dnf install pipx
+```
+
+Then configure your PATH and install Aegis:
+
+```bash
+pipx ensurepath
+pipx install aegis-network-recon
+```
+
+Close and reopen your terminal if the `aegis` command is not immediately available.
+
+Verify the installation:
+
+```bash
+aegis --version
+```
+
+Host discovery also requires the `ping` command to be available.
 
 ### Windows
 
-Install Python from [python.org](https://www.python.org/downloads/) (check **Add python.exe to PATH** if the option appears). Then run in PowerShell:
+1. Install Python 3.11 or newer from [python.org](https://www.python.org/downloads/).
+2. During installation, enable **Add python.exe to PATH** if the option appears.
+3. Open PowerShell.
+
+Install pipx:
 
 ```powershell
 py -m pip install --user pipx
 py -m pipx ensurepath
-py -m pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
 ```
 
-Close PowerShell, open it again and check the installation:
+Close PowerShell and open it again.
+
+Install Aegis:
+
+```powershell
+py -m pipx install aegis-network-recon
+```
+
+Verify:
 
 ```powershell
 aegis --version
 ```
 
-### Linux
-
-Install `pipx` with your package manager, then run:
-
-```bash
-pipx ensurepath
-pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
-```
-
-Open a new terminal afterwards. Host discovery also needs the `ping` command.
-
 ### Updating
 
-Run the install command again with `--force`.
+If Aegis was installed with pipx, update it with:
+
+```bash
+pipx upgrade aegis-network-recon
+```
+
+This command works in Linux terminals and Windows PowerShell.
+
+To update all applications managed by pipx:
+
+```bash
+pipx upgrade-all
+```
+
+Check installed pipx applications:
+
+```bash
+pipx list
+```
+
+### Uninstalling
+
+Remove Aegis with:
+
+```bash
+pipx uninstall aegis-network-recon
+```
+
+This removes the isolated environment created by pipx.
+
+### Installing with pip (alternative)
+
+pipx is recommended for normal use. If you prefer installing directly with pip, use:
+
+**Linux:**
+
+```bash
+python -m pip install --user aegis-network-recon
+```
+
+**Windows PowerShell:**
+
+```powershell
+py -m pip install --user aegis-network-recon
+```
+
+To update a pip installation:
+
+```bash
+python -m pip install --user --upgrade aegis-network-recon
+```
+
+On Windows, replace `python` with `py`.
+
+Do not mix pip and pipx installations unless you understand which installation your terminal is executing.
 
 ## Usage
 
+### Help
+
 ```bash
-# Help
 aegis --help
-
-# Host discovery
-aegis discover --target 192.168.1.0/24
-
-# Port scan (default range: 1-1000)
-aegis scan --target 127.0.0.1
-aegis scan --target 127.0.0.1 --ports 22
-
-# Scan all TCP ports (1-65535)
-aegis scan --target 127.0.0.1 --all
-
-# DNS records
-aegis dns --domain example.com
-
-# Reverse DNS (PTR records)
-aegis reverse --target 8.8.8.8
-
-# HTTP security headers
-aegis http --url https://example.com
-
-# TLS and certificate
-aegis tls --target example.com
-
-# Email security (SPF and DMARC)
-aegis email --domain example.com
-
-# Subdomains
-aegis subdomains --domain example.com
-
-# Subdomains with a custom wordlist (from the repository root)
-aegis subdomains --domain example.com --wordlist wordlists/basic.txt --workers 10
-
-# Combined domain reconnaissance
-aegis recon --target example.com
 ```
 
-### Combined Reconnaissance
+Display help for an individual command:
+
+```bash
+aegis scan --help
+```
+
+### Host discovery
+
+```bash
+aegis discover --target 192.168.1.0/24
+```
+
+Discovers live hosts using ping.
+
+The command accepts a single IPv4 address or a network containing up to 256 addresses (a `/24`).
+
+### TCP port scanning
+
+```bash
+# Default port range: 1-1000
+aegis scan --target 127.0.0.1
+
+# Single port
+aegis scan --target 127.0.0.1 --ports 22
+
+# All TCP ports: 1-65535
+aegis scan --target 127.0.0.1 --all
+```
+
+The `scan` command accepts an IPv4 address.
+
+With `--all`, the table and exported reports list only open and filtered ports.
+
+Service identification includes HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others.
+
+On HTTPS ports, certificate subject, issuer, expiration and trust status are also reported.
+
+### DNS records
+
+```bash
+aegis dns --domain example.com
+```
+
+Queries A, AAAA, MX, NS, TXT and CNAME records.
+
+### Reverse DNS
+
+```bash
+aegis reverse --target 8.8.8.8
+```
+
+Performs a reverse DNS lookup using PTR records.
+
+### HTTP security headers
+
+```bash
+aegis http --url https://example.com
+```
+
+Analyzes HTTP security headers.
+
+### TLS and certificates
+
+```bash
+aegis tls --target example.com
+```
+
+Analyzes TLS connections and server certificate information.
+
+### Email security
+
+```bash
+aegis email --domain example.com
+```
+
+Checks SPF and DMARC DNS records.
+
+### Subdomain enumeration
+
+```bash
+aegis subdomains --domain example.com
+```
+
+Use a custom wordlist:
+
+```bash
+aegis subdomains --domain example.com --wordlist /path/to/wordlist.txt --workers 10
+```
+
+A wordlist is a text file containing one name per line.
+
+Without a custom wordlist, Aegis uses a short built-in list.
+
+The `--workers` option accepts values from 1 to 200. The default is 10.
+
+### Combined reconnaissance
 
 The `recon` command runs five reconnaissance modules:
 
@@ -131,67 +296,158 @@ aegis recon --target https://example.com
 Custom wordlists and worker counts are optional:
 
 ```bash
-aegis recon --target example.com --wordlist ../wordlists/basic.txt --workers 10
+aegis recon --target example.com --wordlist /path/to/wordlist.txt --workers 10
 ```
 
 Each module executes independently. If one module fails, the remaining modules continue running.
 
 The command does not perform automatic TCP port scanning. Use `scan` separately when port scanning is required.
 
-### Exporting Reports
+## Exporting Reports
 
-All commands accept `--output` (JSON) and `--html` (HTML):
+Commands support JSON and HTML report export through `--output` and `--html`.
+
+Individual scan reports:
 
 ```bash
-# Individual scan reports
 aegis scan --target 127.0.0.1 --output scan.json --html scan.html
+```
 
-# Combined reconnaissance reports
+Combined reconnaissance reports:
+
+```bash
 aegis recon --target example.com --output recon.json --html recon.html
 ```
 
-## Project Structure
+## Troubleshooting
 
-```text
-aegis/
-├── assets/
-│   └── aegis-banner.webp
-├── python/
-│   ├── src/aegis/
-│   │   ├── commands/
-│   │   ├── discovery/
-│   │   ├── dns/
-│   │   ├── reports/
-│   │   ├── scanner/
-│   │   ├── services/
-│   │   ├── main.py
-│   │   └── recon.py
-│   ├── tests/
-│   ├── benchmarks/
-│   └── pyproject.toml
-├── c/                  # Standalone TCP port scanner (Linux)
-├── wordlists/
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-├── CHANGELOG.md
-├── LICENSE
-└── README.md
+### `aegis` command not found
+
+First, check that Aegis is installed:
+
+```bash
+pipx list
 ```
 
+If it is not listed, install it:
+
+```bash
+pipx install aegis-network-recon
+```
+
+If it is listed but the command is unavailable, run:
+
+```bash
+pipx ensurepath
+```
+
+Then close and reopen the terminal.
+
+### Multiple Aegis installations
+
+If the terminal executes an older version, there may be more than one installation on your system.
+
+On Linux:
+
+```bash
+command -v aegis
+type -a aegis
+```
+
+On Windows PowerShell:
+
+```powershell
+Get-Command aegis -All
+where.exe aegis
+```
+
+Check the pipx installation:
+
+```bash
+pipx list
+```
+
+If you previously installed Aegis using pip, pipx or a GitHub ZIP, remove or update the installation you no longer use.
+
+Avoid testing a global pipx installation while a project virtual environment is active. An activated `.venv` can take precedence in your PATH and cause the terminal to execute a different `aegis` command.
+
+### Version does not change after updating
+
+Run:
+
+```bash
+pipx upgrade aegis-network-recon
+aegis --version
+```
+
+If the version still appears outdated, check which executable is being used with the commands in the previous section.
+
+### Host discovery does not work
+
+Host discovery requires the system `ping` command.
+
+Verify that it is installed and available in your PATH.
+
+### DNS queries return errors
+
+DNS queries depend on network connectivity and DNS resolver availability. A failed query is reported as an error rather than being treated as a successful empty result.
+
 ## Development
+
+Clone the repository:
 
 ```bash
 git clone https://github.com/camilamorei/Aegis.git
 cd Aegis/python
+```
+
+Create and activate a virtual environment.
+
+**Linux:**
+
+```bash
 python -m venv .venv
-source .venv/bin/activate        # Fish: source .venv/bin/activate.fish
+source .venv/bin/activate
+```
+
+**Fish shell:**
+
+```fish
+python -m venv .venv
+source .venv/bin/activate.fish
+```
+
+**Windows PowerShell:**
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+Install development dependencies:
+
+```bash
 python -m pip install -e ".[dev]"
+```
+
+Run linting and tests:
+
+```bash
 python -m ruff check src tests
 python -m pytest
 ```
 
-To run the C scanner tests on Linux, install GCC and Make, then:
+Build the distributions:
+
+```bash
+python -m build
+```
+
+### C scanner
+
+The repository also contains a standalone TCP port scanner written in C for Linux.
+
+With GCC and Make installed, run:
 
 ```bash
 cd ../c
@@ -217,4 +473,4 @@ make clean test
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](https://github.com/camilamorei/Aegis/blob/main/LICENSE).
