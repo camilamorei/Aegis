@@ -194,7 +194,7 @@ def send_probe(
     payload: bytes,
     timeout: float
 ) -> bytes:
-    """Abre uma conexão nova, envia a sonda e lê uma resposta."""
+    """Open a new connection, send the probe and read one response."""
     try:
         with socket.create_connection(
             (target, port),
@@ -213,7 +213,7 @@ def probe_unknown_service(
     port: int,
     timeout: float
 ) -> str | None:
-    """Testa Redis, Memcached e PostgreSQL fora das portas padrão."""
+    """Probe for Redis, Memcached and PostgreSQL on non-default ports."""
     reply = send_probe(target, port, b"*1\r\n$4\r\nPING\r\n", timeout)
 
     if reply.startswith((b"+PONG", b"-NOAUTH")):
@@ -243,7 +243,7 @@ def get_tls_certificate(
     port: int,
     timeout: float = 2.0
 ) -> str:
-    """Resume o certificado TLS, mesmo que ele não seja confiável."""
+    """Summarize the TLS certificate, even when it is not trusted."""
     def handshake(context):
         with socket.create_connection(
             (target, port),
@@ -251,7 +251,7 @@ def get_tls_certificate(
         ) as sock, context.wrap_socket(sock, server_hostname=target) as tls:
             return tls.getpeercert(binary_form=True)
 
-    # Sem verificação: só para LER o certificado, nenhum dado é enviado.
+    # No verification: only used to READ the certificate, no data is sent.
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
@@ -340,7 +340,7 @@ def grab_banner(
                         errors="replace"
                     ).strip()
 
-            # PostgreSQL: envia StartupMessage.
+            # PostgreSQL: send a StartupMessage.
             if use_postgresql:
                 sock.sendall(
                     build_postgresql_startup_message()
@@ -353,7 +353,7 @@ def grab_banner(
 
                 return parse_postgresql_response(response)
 
-            # Redis: envia PING usando RESP.
+            # Redis: send PING using RESP.
             if port in REDIS_PORTS:
                 sock.sendall(
                     b"*1\r\n$4\r\nPING\r\n"
@@ -369,7 +369,7 @@ def grab_banner(
                     errors="replace"
                 ).strip()
 
-            # Memcached: responde ao comando version.
+            # Memcached: answers the version command.
             if port in MEMCACHED_PORTS:
                 sock.sendall(b"version\r\n")
                 response = receive_response(sock, timeout)
@@ -382,7 +382,7 @@ def grab_banner(
                     errors="replace"
                 ).strip()
 
-            # MySQL: o servidor envia o handshake primeiro.
+            # MySQL: the server sends the handshake first.
             if port in MYSQL_PORTS:
                 response = receive_response(sock, timeout)
 
@@ -391,7 +391,7 @@ def grab_banner(
 
                 return parse_mysql_handshake(response)
 
-            # Outros serviços que enviam banner espontaneamente.
+            # Other services that send a banner on their own.
             if port not in HTTP_PORTS:
                 try:
                     banner = receive_response(sock, timeout)
@@ -410,7 +410,7 @@ def grab_banner(
                 except TimeoutError:
                     pass
 
-            # Sondagem HTTP.
+            # HTTP probe.
             request = (
                 f"HEAD / HTTP/1.0\r\n"
                 f"Host: {target}\r\n"
@@ -660,14 +660,11 @@ def scan_ports(
                     "banner": "No banner available"
                 }
 
-            banner = grab_banner(target, port, timeout)
+            # A reply made only of whitespace is stripped to an empty string.
+            banner = grab_banner(target, port, timeout) or "No banner available"
             service = identify_service(port, banner)
 
-            first_line = (
-                banner.splitlines()[0]
-                if banner != "No banner available"
-                else banner
-            )
+            first_line = banner.splitlines()[0]
 
             result = {
                 "port": port,
@@ -699,7 +696,7 @@ def scan_ports(
         ports = range(start_port, end_port + 1)
         results = list(executor.map(inspect_port, ports))
 
-    # Mantém as mesmas colunas em todas as linhas do relatório.
+    # Keep the same columns on every row of the report.
     if any("certificate" in item for item in results):
         for item in results:
             item.setdefault("certificate", "")

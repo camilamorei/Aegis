@@ -63,6 +63,25 @@ def test_grab_banner_returns_recognized_mysql_banner(
     assert result == "MySQL 8.0.36"
 
 
+@patch("aegis.scanner.tcp_scanner.grab_banner", return_value="")
+@patch("aegis.scanner.tcp_scanner.get_port_state", return_value="OPEN")
+def test_scan_ports_keeps_port_open_when_banner_is_empty(
+    mock_state,
+    mock_banner,
+):
+    results = scan_ports("127.0.0.1", 9000, 9000)
+
+    assert results == [
+        {
+            "port": 9000,
+            "state": "OPEN",
+            "service": "UNKNOWN",
+            "version": "Unknown",
+            "banner": "No banner available",
+        }
+    ]
+
+
 @pytest.mark.parametrize(
     ("port", "banner", "expected"),
     [
