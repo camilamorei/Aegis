@@ -1,61 +1,32 @@
-# AEGIS
+<div align="center">
 
 ![AEGIS - Network reconnaissance](assets/aegis-banner.webp)
 
-![tests](https://github.com/camilamorei/aegis/actions/workflows/tests.yml/badge.svg)
+# AEGIS
 
-**A modular network reconnaissance tool written in Python, built for learning.**
+**A modular, terminal-native network reconnaissance tool written in Python, built for learning.**
 
-Aegis discovers hosts, scans TCP ports, identifies services and analyzes network security configurations through DNS, HTTP, TLS and email security checks. It is an educational project to study how these techniques work under the hood.
+[![tests](https://github.com/camilamorei/Aegis/actions/workflows/tests.yml/badge.svg)](https://github.com/camilamorei/Aegis/actions/workflows/tests.yml)
+[![release](https://img.shields.io/github/v/release/camilamorei/Aegis)](https://github.com/camilamorei/Aegis/releases/latest)
+![python](https://img.shields.io/badge/python-3.11%2B-blue)
+![platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-lightgrey)
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+[Install](#installation) · [Quick start](#quick-start) · [Commands](#commands) · [Reports](#reports) · [Development](#development)
+
+</div>
 
 > [!WARNING]
 > Only scan systems and networks you own or have explicit permission to test.
 
-## Features
+Aegis discovers hosts, scans TCP ports, identifies services and checks DNS, HTTP, TLS and email security configurations. It is an educational project to study how these techniques work under the hood.
 
-| Command | What it does |
-|---|---|
-| `discover` | Finds live hosts with ping (single IPv4 or up to a /24) |
-| `scan` | Concurrent TCP port scan with banner grabbing and service identification |
-| `dns` | Queries A, AAAA, MX, NS, TXT and CNAME records |
-| `reverse` | Performs reverse DNS lookups (PTR records) |
-| `http` | Analyzes HTTP security headers |
-| `tls` | Analyzes TLS connections and server certificates |
-| `email` | Checks SPF and DMARC email security records |
-| `subdomains` | Concurrent subdomain enumeration, with custom wordlists |
-| `recon` | Combines DNS, subdomain, HTTP, TLS and email security reconnaissance |
+## Installation
 
-Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others.
+Aegis needs **Python 3.11 or newer** and installs with [pipx](https://pipx.pypa.io/). Git is not required.
 
-HTTPS analysis also reports TLS certificate information, including subject, issuer, expiration and trust status.
-
-The `recon` command combines existing reconnaissance modules into a single workflow. Each module runs independently, so a failure in one stage does not prevent the remaining stages from executing.
-
-Results can be exported to JSON and HTML.
-
-The repository also contains a standalone TCP port scanner written in C for Linux. It is maintained separately from the Python CLI; cross-language integration is not currently implemented.
-
-## Getting Started
-
-Aegis runs on Linux and Windows and needs Python 3.11 or newer. Git is not required to install it.
-
-### Windows
-
-Install Python from [python.org](https://www.python.org/downloads/) (check **Add python.exe to PATH** if the option appears). Then run in PowerShell:
-
-```powershell
-py -m pip install --user pipx
-py -m pipx ensurepath
-py -m pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
-```
-
-Close PowerShell, open it again and check the installation:
-
-```powershell
-aegis --version
-```
-
-### Linux
+<details open>
+<summary><b>Linux</b></summary>
 
 Install `pipx` with your package manager, then run:
 
@@ -66,117 +37,101 @@ pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#s
 
 Open a new terminal afterwards. Host discovery also needs the `ping` command.
 
-### Updating
+</details>
 
-Run the install command again with `--force`.
+<details>
+<summary><b>Windows</b></summary>
 
-## Usage
+Install Python from [python.org](https://www.python.org/downloads/) (check **Add python.exe to PATH** if the option appears). Then run in PowerShell:
+
+```powershell
+py -m pip install --user pipx
+py -m pipx ensurepath
+py -m pipx install "https://github.com/camilamorei/Aegis/archive/refs/heads/main.zip#subdirectory=python"
+```
+
+Close PowerShell and open it again.
+
+</details>
+
+Check the installation with `aegis --version`. To update, run the install command again with `--force`.
+
+## Quick start
 
 ```bash
-# Help
-aegis --help
-
-# Host discovery
-aegis discover --target 192.168.1.0/24
-
-# Port scan (default range: 1-1000)
 aegis scan --target 127.0.0.1
-aegis scan --target 127.0.0.1 --ports 22
-
-# Scan all TCP ports (1-65535)
-aegis scan --target 127.0.0.1 --all
-
-# DNS records
-aegis dns --domain example.com
-
-# Reverse DNS (PTR records)
-aegis reverse --target 8.8.8.8
-
-# HTTP security headers
-aegis http --url https://example.com
-
-# TLS and certificate
-aegis tls --target example.com
-
-# Email security (SPF and DMARC)
-aegis email --domain example.com
-
-# Subdomains
-aegis subdomains --domain example.com
-
-# Subdomains with a custom wordlist (from the repository root)
-aegis subdomains --domain example.com --wordlist wordlists/basic.txt --workers 10
-
-# Combined domain reconnaissance
-aegis recon --target example.com
 ```
-
-### Combined Reconnaissance
-
-The `recon` command runs five reconnaissance modules:
-
-1. DNS enumeration
-2. Subdomain enumeration
-3. HTTP security header analysis
-4. TLS and certificate analysis
-5. SPF and DMARC checks
-
-It accepts a domain or an HTTP/HTTPS URL:
-
-```bash
-aegis recon --target example.com
-aegis recon --target https://example.com
-```
-
-Custom wordlists and worker counts are optional:
-
-```bash
-aegis recon --target example.com --wordlist ../wordlists/basic.txt --workers 10
-```
-
-Each module executes independently. If one module fails, the remaining modules continue running.
-
-The command does not perform automatic TCP port scanning. Use `scan` separately when port scanning is required.
-
-### Exporting Reports
-
-All commands accept `--output` (JSON) and `--html` (HTML):
-
-```bash
-# Individual scan reports
-aegis scan --target 127.0.0.1 --output scan.json --html scan.html
-
-# Combined reconnaissance reports
-aegis recon --target example.com --output recon.json --html recon.html
-```
-
-## Project Structure
 
 ```text
-aegis/
-├── assets/
-│   └── aegis-banner.webp
-├── python/
-│   ├── src/aegis/
-│   │   ├── commands/
-│   │   ├── discovery/
-│   │   ├── dns/
-│   │   ├── reports/
-│   │   ├── scanner/
-│   │   ├── services/
-│   │   ├── main.py
-│   │   └── recon.py
-│   ├── tests/
-│   ├── benchmarks/
-│   └── pyproject.toml
-├── c/                  # Standalone TCP port scanner (Linux)
-├── wordlists/
-├── .github/
-│   └── workflows/
-│       └── tests.yml
-├── CHANGELOG.md
-├── LICENSE
-└── README.md
+TCP SCANNER
+────────────────────────────────────────────────
+  TARGET               127.0.0.1
+  PORTS                1-1000
+PORT    STATE  SERVICE  VERSION               BANNER
+──────  ─────  ───────  ────────────────────  ────────────────────
+22/tcp  OPEN   SSH      SSH-2.0-OpenSSH_10.6  SSH-2.0-OpenSSH_10.6
+
+SCAN SUMMARY
+────────────────────────────────────────────────
+  [✓] 1 open, 999 closed, 0 filtered, 0 error(s).
+```
+
+## Commands
+
+| Command | What it does | Example |
+|---|---|---|
+| `discover` | Finds live hosts with ping | `aegis discover --target 192.168.1.0/24` |
+| `scan` | Scans TCP ports and identifies services | `aegis scan --target 127.0.0.1 --ports 1-1000` |
+| `dns` | Queries A, AAAA, MX, NS, TXT and CNAME records | `aegis dns --domain example.com` |
+| `reverse` | Looks up PTR records | `aegis reverse --target 8.8.8.8` |
+| `http` | Analyzes HTTP security headers | `aegis http --url https://example.com` |
+| `tls` | Analyzes TLS and the server certificate | `aegis tls --target example.com` |
+| `email` | Checks SPF and DMARC records | `aegis email --domain example.com` |
+| `subdomains` | Finds subdomains from a wordlist | `aegis subdomains --domain example.com` |
+| `recon` | Runs the combined domain reconnaissance | `aegis recon --target example.com` |
+
+Run `aegis <command> --help` to see every option.
+
+### Port scanning
+
+```bash
+aegis scan --target 127.0.0.1 --ports 22   # a single port
+aegis scan --target 127.0.0.1 --all        # all ports (1-65535)
+```
+
+`scan` takes an IPv4 address. With `--all`, the table and exported reports list only open and filtered ports.
+
+Service identification covers HTTP/HTTPS, SSH, FTP, SMTP, POP3, IMAP, Redis, Memcached, MySQL and PostgreSQL, among others. On HTTPS ports, the certificate subject, issuer, expiration and trust status are also reported.
+
+### Host discovery
+
+`discover` takes a single IPv4 address or a network of up to 256 addresses (a `/24`).
+
+### Subdomains
+
+```bash
+aegis subdomains --domain example.com --wordlist wordlists/basic.txt --workers 20
+```
+
+A wordlist is a text file with one name per line. The path above works from a clone of this repository; with a `pipx` installation, point `--wordlist` to your own file. Without it, a short built-in list is used. `--workers` accepts 1 to 200 (default: 10).
+
+### Combined reconnaissance
+
+`recon` runs DNS enumeration, subdomain enumeration, HTTP header analysis, TLS analysis and SPF/DMARC checks. It accepts a domain or an HTTP/HTTPS URL, plus optional `--wordlist` and `--workers`.
+
+Each module runs independently, so a failure in one does not stop the others. `recon` does not scan TCP ports; use `scan` for that.
+
+### DNS failures
+
+When `dns` or `subdomains` gets no results because queries failed, it reports an error instead of an empty result.
+
+## Reports
+
+Every command can export its results to JSON, HTML or both:
+
+```bash
+aegis scan --target 127.0.0.1 --output scan.json --html scan.html
+aegis recon --target example.com --output recon.json --html recon.html
 ```
 
 ## Development
@@ -191,29 +146,46 @@ python -m ruff check src tests
 python -m pytest
 ```
 
-To run the C scanner tests on Linux, install GCC and Make, then:
+<details>
+<summary><b>C scanner (Linux only)</b></summary>
+
+The repository also contains a standalone TCP port scanner written in C. It is maintained separately and is not integrated with the Python CLI. With GCC and Make installed, run its tests from the repository root:
 
 ```bash
-cd ../c
-make clean test
+make -C c clean test
 ```
 
-## Roadmap
+</details>
 
-- [x] Host discovery and TCP port scanning
-- [x] Banner grabbing and service identification
-- [x] MySQL, PostgreSQL and Redis recognition
-- [x] DNS and subdomain enumeration
-- [x] HTTP security header analysis
-- [x] TLS and certificate analysis
-- [x] SPF and DMARC email security checks
-- [x] Combined domain reconnaissance
-- [x] JSON and HTML reports
-- [x] Automated tests
-- [x] Windows support
-- [x] Standalone TCP port scanner in C
-- [ ] Cross-language integration
-- [ ] Expanded protocol detection
+<details>
+<summary><b>Project structure</b></summary>
+
+```text
+Aegis/
+├── assets/               # Images
+├── python/
+│   ├── src/aegis/
+│   │   ├── commands/     # Command handlers
+│   │   ├── core/         # Shared utilities
+│   │   ├── discovery/    # Host discovery
+│   │   ├── dns/          # DNS, email security and subdomains
+│   │   ├── presentation/ # Terminal output
+│   │   ├── reports/      # JSON and HTML export
+│   │   ├── scanner/      # TCP scanner
+│   │   ├── services/     # HTTP and TLS analysis
+│   │   ├── cli.py        # Argument parser
+│   │   ├── main.py       # Entry point
+│   │   └── recon.py      # Combined reconnaissance
+│   ├── tests/
+│   ├── benchmarks/
+│   └── pyproject.toml
+├── c/                    # Standalone TCP scanner
+├── wordlists/
+├── CHANGELOG.md
+└── LICENSE
+```
+
+</details>
 
 ## License
 
