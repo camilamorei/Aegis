@@ -1,5 +1,3 @@
-
-
 # AEGIS
 
 ![AEGIS - Network reconnaissance](assets/aegis-banner.webp)
@@ -34,6 +32,8 @@ HTTPS analysis also reports TLS certificate information, including subject, issu
 The `recon` command combines existing reconnaissance modules into a single workflow. Each module runs independently, so a failure in one stage does not prevent the remaining stages from executing.
 
 Results can be exported to JSON and HTML.
+
+The repository also contains a standalone TCP port scanner written in C for Linux. It is maintained separately from the Python CLI; cross-language integration is not currently implemented.
 
 ## Getting Started
 
@@ -82,7 +82,9 @@ aegis discover --target 192.168.1.0/24
 # Port scan (default range: 1-1000)
 aegis scan --target 127.0.0.1
 aegis scan --target 127.0.0.1 --ports 22
-aegis scan --target 127.0.0.1 --ports 1-1024 --all
+
+# Scan all TCP ports (1-65535)
+aegis scan --target 127.0.0.1 --all
 
 # DNS records
 aegis dns --domain example.com
@@ -98,7 +100,6 @@ aegis tls --target example.com
 
 # Email security (SPF and DMARC)
 aegis email --domain example.com
-
 
 # Subdomains
 aegis subdomains --domain example.com
@@ -157,21 +158,23 @@ aegis/
 │   └── aegis-banner.webp
 ├── python/
 │   ├── src/aegis/
+│   │   ├── commands/
 │   │   ├── discovery/
 │   │   ├── dns/
 │   │   ├── reports/
 │   │   ├── scanner/
 │   │   ├── services/
 │   │   ├── main.py
-│   │   ├── recon.py
+│   │   └── recon.py
 │   ├── tests/
 │   ├── benchmarks/
 │   └── pyproject.toml
-├── c/                  # TCP port scanner written in C (Linux)
+├── c/                  # Standalone TCP port scanner (Linux)
 ├── wordlists/
 ├── .github/
 │   └── workflows/
 │       └── tests.yml
+├── CHANGELOG.md
 ├── LICENSE
 └── README.md
 ```
@@ -184,7 +187,15 @@ cd Aegis/python
 python -m venv .venv
 source .venv/bin/activate        # Fish: source .venv/bin/activate.fish
 python -m pip install -e ".[dev]"
+python -m ruff check src tests
 python -m pytest
+```
+
+To run the C scanner tests on Linux, install GCC and Make, then:
+
+```bash
+cd ../c
+make clean test
 ```
 
 ## Roadmap
@@ -199,11 +210,10 @@ python -m pytest
 - [x] Combined domain reconnaissance
 - [x] JSON and HTML reports
 - [x] Automated tests
-- [ ] Expanded protocol detection
 - [x] Windows support
-- [x] Terminal dashboard
-- [x] TCP port scanner in C
+- [x] Standalone TCP port scanner in C
 - [ ] Cross-language integration
+- [ ] Expanded protocol detection
 
 ## License
 

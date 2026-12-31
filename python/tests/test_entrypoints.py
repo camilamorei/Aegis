@@ -5,6 +5,9 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+from aegis import __version__
+from aegis.cli import build_parser
+
 
 class TestModuleEntrypoints(unittest.TestCase):
 
@@ -46,6 +49,21 @@ class TestModuleEntrypoints(unittest.TestCase):
 
         self.assertEqual(error.exception.code, 0)
         self.assertIn("usage:", stdout.getvalue())
+
+    def test_cli_displays_package_version(self):
+        stdout = StringIO()
+
+        with (
+            redirect_stdout(stdout),
+            self.assertRaises(SystemExit) as error,
+        ):
+            build_parser().parse_args(["--version"])
+
+        self.assertEqual(error.exception.code, 0)
+        self.assertEqual(
+            stdout.getvalue().strip(),
+            f"Aegis {__version__}",
+        )
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@ import html
 from datetime import UTC, datetime
 from pathlib import Path
 
+from aegis import __version__
+
 
 def export_html(
     module: str,
@@ -218,7 +220,7 @@ def export_html(
         </section>
 
         <footer>
-            Aegis v0.2.0 | Generated automatically
+            Aegis v{__version__} | Generated automatically
         </footer>
 
     </main>

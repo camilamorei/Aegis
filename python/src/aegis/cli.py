@@ -1,5 +1,7 @@
 import argparse
 
+from aegis import __version__
+
 
 def positive_integer(value: str) -> int:
     """Validate that a value is a positive integer."""
@@ -74,7 +76,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--version",
         action="version",
-        version="Aegis 0.2.0",
+        version=f"Aegis {__version__}",
     )
 
     subparsers = parser.add_subparsers(

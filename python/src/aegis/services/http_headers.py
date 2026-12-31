@@ -2,6 +2,7 @@ import http.client
 import re
 from urllib.parse import urlsplit
 
+from aegis import __version__
 from aegis.core.text import clean
 
 SECURITY_HEADERS = (
@@ -75,7 +76,11 @@ def analyze_http(url: str, timeout: float = 5.0) -> list[dict]:
     connection = connection_class(parts.hostname, port, timeout=timeout)
 
     try:
-        connection.request("GET", path, headers={"User-Agent": "Aegis/0.2.0"})
+        connection.request(
+            "GET",
+            path,
+            headers={"User-Agent": f"Aegis/{__version__}"},
+        )
         response = connection.getresponse()
         headers = response.headers
 

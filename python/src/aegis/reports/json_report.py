@@ -2,6 +2,8 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from aegis import __version__
+
 
 def export_json(
     module: str,
@@ -23,7 +25,7 @@ def export_json(
 
     report = {
         "tool": "Aegis",
-        "version": "0.2.0",
+        "version": __version__,
         "module": module,
         "target": target,
         "generated_at": datetime.now(UTC).isoformat(),
