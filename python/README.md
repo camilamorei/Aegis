@@ -137,6 +137,30 @@ Check installed pipx applications:
 pipx list
 ```
 
+### Migrating an older pipx installation
+
+If you previously installed an older Aegis release with the package name `aegis`, pipx may still have the `aegis` command linked to that old environment. Installing `aegis-network-recon` does not automatically replace an existing executable link.
+
+Run these commands once:
+
+```bash
+pipx uninstall aegis
+pipx install aegis-network-recon
+aegis --version
+```
+
+The version command should now report the version installed from `aegis-network-recon`.
+
+For all future updates, use:
+
+```bash
+pipx upgrade aegis-network-recon
+```
+
+If pipx reports that `aegis` is not installed, check `pipx list` and inspect the executable selected by your shell with `type -a aegis` (Linux/macOS) or `Get-Command aegis -All` (PowerShell). Do not uninstall the new `aegis-network-recon` environment.
+
+See the [complete pipx migration guide](../docs/PIPX_MIGRATION.md).
+
 ### Uninstalling
 
 Remove Aegis with:
