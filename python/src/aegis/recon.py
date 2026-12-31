@@ -78,10 +78,7 @@ def run_recon(
 
             if not stage_results:
                 if module == "dns":
-                    details = (
-                        "No records returned. The DNS module does not "
-                        "distinguish empty answers from resolver failures."
-                    )
+                    details = "No records returned."
                 else:
                     details = "No results returned."
 

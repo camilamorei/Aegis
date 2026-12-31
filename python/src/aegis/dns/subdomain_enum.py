@@ -1,8 +1,8 @@
-
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import dns.exception
+import dns.name
 import dns.resolver
 
 DEFAULT_WORDLIST = [
@@ -23,6 +23,8 @@ DEFAULT_WORDLIST = [
     "ns1",
     "ns2",
 ]
+
+MAX_WORKERS = 200
 
 
 def load_wordlist(filepath: str) -> list[str]:
@@ -56,7 +58,11 @@ def resolve_addresses(
     hostname: str,
     record_type: str,
 ) -> list[str]:
+    """
+    Return the addresses of a hostname, or an empty list if it has none.
 
+    Raises RuntimeError when the query itself fails.
+    """
     try:
         answers = resolver.resolve(hostname, record_type)
 
@@ -68,12 +74,17 @@ def resolve_addresses(
     except (
         dns.resolver.NXDOMAIN,
         dns.resolver.NoAnswer,
-        dns.resolver.NoNameservers,
-        dns.resolver.LifetimeTimeout,
-        dns.exception.DNSException,
-        OSError,
+        # A candidate that is not a valid DNS name cannot exist.
+        dns.name.EmptyLabel,
+        dns.name.LabelTooLong,
+        dns.name.NameTooLong,
     ):
         return []
+
+    except (dns.exception.DNSException, OSError) as error:
+        raise RuntimeError(
+            f"DNS query for {hostname} failed: {error}"
+        ) from error
 
 
 def enumerate_single_subdomain(
@@ -88,19 +99,26 @@ def enumerate_single_subdomain(
     resolver.timeout = timeout
     resolver.lifetime = timeout
 
-    ipv4 = resolve_addresses(
-        resolver,
-        hostname,
-        "A",
-    )
+    addresses = {"A": [], "AAAA": []}
+    failure = None
 
-    ipv6 = resolve_addresses(
-        resolver,
-        hostname,
-        "AAAA",
-    )
+    for record_type in addresses:
+        try:
+            addresses[record_type] = resolve_addresses(
+                resolver,
+                hostname,
+                record_type,
+            )
+        except RuntimeError as error:
+            failure = error
+
+    ipv4 = addresses["A"]
+    ipv6 = addresses["AAAA"]
 
     if not ipv4 and not ipv6:
+        if failure:
+            raise failure
+
         return None
 
     return {
@@ -116,15 +134,20 @@ def enumerate_subdomains(
     timeout: float = 2.0,
     max_workers: int = 10,
 ) -> list[dict[str, str]]:
+    """
+    Return the subdomains from the wordlist that resolve to an address.
 
+    Subdomains that were found are kept when other lookups fail. Raises
+    RuntimeError when nothing was found and at least one lookup failed.
+    """
     if not domain or not domain.strip():
         raise ValueError("Domain cannot be empty.")
 
     if timeout <= 0:
         raise ValueError("Timeout must be greater than zero.")
 
-    if max_workers <= 0:
-        raise ValueError("Max workers must be greater than zero.")
+    if not 1 <= max_workers <= MAX_WORKERS:
+        raise ValueError(f"Workers must be between 1 and {MAX_WORKERS}.")
 
     domain = domain.strip().rstrip(".")
 
@@ -138,6 +161,7 @@ def enumerate_subdomains(
     ]
 
     results = [None] * len(subdomains)
+    failures = []
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
 
@@ -153,11 +177,22 @@ def enumerate_subdomains(
 
         for future in as_completed(futures):
             index = futures[future]
-            results[index] = future.result()
 
-    return [
+            try:
+                results[index] = future.result()
+            except RuntimeError as error:
+                failures.append(error)
+
+    found = [
         result
         for result in results
         if result is not None
     ]
 
+    if failures and not found:
+        raise RuntimeError(
+            f"{len(failures)} of {len(subdomains)} subdomain lookups failed "
+            f"and none were found. First error: {failures[0]}"
+        ) from failures[0]
+
+    return found

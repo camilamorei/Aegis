@@ -3,7 +3,6 @@ import time
 
 from aegis.dns.subdomain_enum import enumerate_subdomains
 
-
 DOMAIN = "example.com"
 
 WORDLIST = [

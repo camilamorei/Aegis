@@ -1,4 +1,3 @@
-
 """Command handlers for DNS and email security analysis."""
 
 import sys
@@ -66,6 +65,10 @@ def run_dns(
 
     except ValueError as error:
         parser.error(str(error))
+
+    except RuntimeError as error:
+        print(f"[AEGIS] {error}", file=sys.stderr)
+        sys.exit(1)
 
 
 def run_reverse(
@@ -191,4 +194,3 @@ def run_email(
     except RuntimeError as error:
         print(f"[AEGIS] {error}", file=sys.stderr)
         sys.exit(1)
-

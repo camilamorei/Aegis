@@ -75,6 +75,10 @@ def run_subdomains(
     except ValueError as error:
         parser.error(str(error))
 
+    except RuntimeError as error:
+        print(f"[AEGIS] {error}", file=sys.stderr)
+        sys.exit(1)
+
 
 def run_reconnaissance(
     args,
@@ -159,4 +163,3 @@ def run_reconnaissance(
 
     except ValueError as error:
         parser.error(str(error))
-
